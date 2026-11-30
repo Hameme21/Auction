@@ -489,6 +489,25 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .live-player-positions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .live-position-pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; background: rgba(6,18,36,0.78); color: var(--cyan); border: 1px solid rgba(71,233,255,0.42); backdrop-filter: blur(8px); box-shadow: 0 4px 12px rgba(0,0,0,0.35); }
 #teamSecondaryActionRow.is-single-action { grid-template-columns: 1fr !important; }
+.sport-picker-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.sport-option-btn { padding: 10px 8px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: var(--muted); font-family: var(--font-display); font-size: 13px; letter-spacing: 0.04em; cursor: pointer; text-align: center; transition: all 0.18s; }
+.sport-option-btn.active { background: rgba(102,255,99,0.16); color: #66ff63; border-color: rgba(102,255,99,0.55); box-shadow: 0 0 18px rgba(102,255,99,0.16); }
+.football-pos-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.football-pos-btn { padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: var(--muted); font-weight: 700; font-size: 12px; cursor: pointer; transition: all 0.15s; text-align: center; }
+.football-pos-btn.active { background: rgba(71,233,255,0.18); color: var(--cyan); border-color: rgba(71,233,255,0.58); box-shadow: 0 0 14px rgba(71,233,255,0.18); }
+.football-quota-box { margin-top: 12px; padding: 10px; border: 1px solid rgba(71,233,255,0.18); background: rgba(7,19,33,0.72); border-radius: var(--radius); }
+.football-quota-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.football-quota-grid label { font-size: 9px; margin-bottom: 3px; color: var(--muted); }
+.football-quota-grid input { margin: 0; padding: 6px 8px; font-size: 12px; }
+.football-quota-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.football-quota-pill { font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: rgba(71,233,255,0.09); border: 1px solid rgba(71,233,255,0.2); color: var(--cyan); }
+.football-quota-pill.is-full { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.35); color: #fca5a5; }
+.draft-order-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.draft-order-card { padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.09); background: rgba(8,20,38,0.8); display: flex; flex-direction: column; gap: 8px; transition: all 0.2s; }
+.draft-order-card.is-active-turn { border-color: rgba(102,255,99,0.65); background: linear-gradient(160deg, rgba(16,45,35,0.92), rgba(8,24,42,0.94)); box-shadow: 0 0 24px rgba(102,255,99,0.18); }
+.draft-rank-badge { font-family: var(--font-display); font-size: 13px; font-weight: 800; color: var(--amber); letter-spacing: 0.06em; }
+.draft-picks-log { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+.draft-pick-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); font-size: 12px; }
 
 .logo-drop-zone { width: 48px; height: 48px; border-radius: 50%; border: 2px dashed rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; background: rgba(0,0,0,0.3); margin: 0 auto; transition: border-color 0.2s; }
 .logo-drop-zone:hover { border-color: var(--accent); }
@@ -1526,6 +1545,13 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
   </div>
   <dialog id="roomDialog" class="portal-card room-dialog"><button class="ghost small" onclick="document.getElementById('roomDialog').close()" style="float:right" aria-label="Close room dialog">&times;</button><p class="room-eyebrow" id="roomDialogEyebrow">NEW TOURNAMENT</p><h2 id="roomDialogTitle" style="font-size:32px;margin:12px 0">Create auction room</h2>
     <form id="createRoomForm" onsubmit="event.preventDefault();createRoom()">
+      <label>Sport</label>
+      <input type="hidden" id="roomSport" value="cricket">
+      <div class="sport-picker-grid" role="group" aria-label="Select sport">
+        <button type="button" class="sport-option-btn active" data-sport="cricket" onclick="selectRoomSport('cricket')">🏏 Cricket</button>
+        <button type="button" class="sport-option-btn" data-sport="football" onclick="selectRoomSport('football')">⚽ Football</button>
+        <button type="button" class="sport-option-btn" data-sport="badminton" onclick="selectRoomSport('badminton')">🏸 Badminton</button>
+      </div>
       <label for="roomName">Tournament name</label><input id="roomName" required maxlength="80" placeholder="e.g. Premier Cricket League 2026">
       <label for="roomAdminPassword">Admin password</label><input id="roomAdminPassword" type="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters">
       <label for="roomViewerPassword">Viewer password (optional)</label><input id="roomViewerPassword" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password" placeholder="4 digits; leave empty for 1234"><p style="color:var(--muted);font-size:12px;margin-bottom:16px">Set a 4-digit viewer password or use the default: <strong>1234</strong>.</p>
@@ -1632,6 +1658,7 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
     <div id="sectionLiveAuction" class="hidden">
 
       <div id="liveAuctionMain" style="display:flex;flex-direction:column;gap:14px;min-width:0;">
+        <div id="badmintonDraftPanel" class="hidden glass" style="padding:20px;display:flex;flex-direction:column;gap:16px"></div>
         <div id="liveShuffleToolbar" class="hidden glass live-admin-toolbar">
           <div class="toolbar-copy">
             <h3 style="font-family:var(--font-display);font-size:15px;font-weight:700">Code Shuffle</h3>
@@ -1772,12 +1799,27 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
             <p style="color:var(--muted);font-size:12px;margin-top:4px">Manage team slots, access keys, Impact rules</p>
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <div style="display:flex;align-items:center;gap:8px;background:rgba(0,0,0,0.3);padding:7px 12px;border-radius:12px;border:1px solid rgba(255,255,255,0.06)">
+            <div id="impactConfigBox" style="display:flex;align-items:center;gap:8px;background:rgba(0,0,0,0.3);padding:7px 12px;border-radius:12px;border:1px solid rgba(255,255,255,0.06)">
               <label for="configImpact" style="margin:0;font-size:10px;color:var(--accent-2);white-space:nowrap">Impact Bonus:</label>
               <input id="configImpact" type="number" min="0" placeholder="Optional" style="width:92px;margin:0;padding:6px 10px;font-size:13px">
               <button class="ghost small" onclick="saveGlobalConfig()" style="color:var(--accent-2);border-color:rgba(120,183,255,0.28)">Save</button>
             </div>
             <button id="btnSaveTeams" class="green" style="padding:10px 20px;font-family:var(--font-display);letter-spacing:0.04em">Sync Team DB ›</button>
+          </div>
+        </div>
+        <div id="footballDefaultQuotaBar" class="hidden glass" style="padding:14px 16px;margin-bottom:16px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <div>
+              <div style="font-size:11px;font-weight:800;color:var(--cyan);text-transform:uppercase;letter-spacing:0.12em">⚽ Football Position Quotas</div>
+              <div style="font-size:11px;color:var(--muted)">Set max players per position for all teams below, or customize each team individually.</div>
+            </div>
+            <button type="button" class="btn-primary small" onclick="applyDefaultFootballQuotas()">Apply to All Teams</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">
+            <div><label for="defaultQuotaForward">Forward</label><input id="defaultQuotaForward" type="number" min="0" placeholder="Unlimited" style="margin:0;padding:7px 10px;font-size:13px"></div>
+            <div><label for="defaultQuotaMidfield">Midfield</label><input id="defaultQuotaMidfield" type="number" min="0" placeholder="Unlimited" style="margin:0;padding:7px 10px;font-size:13px"></div>
+            <div><label for="defaultQuotaDefense">Defense</label><input id="defaultQuotaDefense" type="number" min="0" placeholder="Unlimited" style="margin:0;padding:7px 10px;font-size:13px"></div>
+            <div><label for="defaultQuotaGK">Goal Keeper</label><input id="defaultQuotaGK" type="number" min="0" placeholder="Unlimited" style="margin:0;padding:7px 10px;font-size:13px"></div>
           </div>
         </div>
         <div class="glass" style="padding:20px;margin-bottom:20px"><h3 style="font-size:23px;margin-bottom:12px">Room access</h3><p id="roomAccessInfo" class="mono" style="color:var(--muted);margin-bottom:12px"></p><label for="updateViewerPassword">New viewer password (optional)</label><input id="updateViewerPassword" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 digits; leave empty to reset to 1234"><p style="color:var(--muted);font-size:12px;margin-bottom:12px">Viewer passwords are 4 digits. An empty value resets the password to <strong>1234</strong>.</p><button class="ghost" onclick="saveViewerPassword()">Update viewer password</button><button class="ghost" onclick="copyRoomLink()" style="margin-left:8px">Copy room link</button></div>
@@ -1803,14 +1845,23 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
         <label for="playerEditName">Player Name</label>
         <input type="text" id="playerEditName" placeholder="Enter player name…" style="margin-bottom:0">
       </div>
-      <div style="text-align:left;margin-bottom:16px">
-        <label for="playerEditPositionInput">Positions (Optional — add multiple)</label>
+      <div id="writtenPositionPicker" style="text-align:left;margin-bottom:16px">
+        <label id="writtenPositionLabel" for="playerEditPositionInput">Positions (Optional — add multiple)</label>
         <div style="display:flex;gap:8px;align-items:center">
-          <input type="text" id="playerEditPositionInput" placeholder="e.g. Striker, Wing, Midfielder…" maxlength="40" style="margin-bottom:0;flex:1">
+          <input type="text" id="playerEditPositionInput" placeholder="e.g. Opener, Spin Bowler, All-Rounder…" maxlength="40" style="margin-bottom:0;flex:1">
           <button type="button" id="btnAddPlayerPosition" onclick="addPlayerPositionFromInput()" class="btn-primary small" style="height:40px;padding:0 14px;flex-shrink:0">+ Add</button>
         </div>
         <div id="playerEditPositionsList" class="position-chip-list"></div>
         <div style="font-size:11px;color:var(--muted);margin-top:6px">Press Enter or click + Add for each position (or separate with commas).</div>
+      </div>
+      <div id="footballPositionPicker" class="hidden" style="text-align:left;margin-bottom:16px">
+        <label>Football Positions (Select one or more)</label>
+        <div class="football-pos-grid" role="group" aria-label="Football positions">
+          <button type="button" class="football-pos-btn" data-fpos="Forward" onclick="toggleFootballPosition('Forward')">Forward</button>
+          <button type="button" class="football-pos-btn" data-fpos="Midfield" onclick="toggleFootballPosition('Midfield')">Midfield</button>
+          <button type="button" class="football-pos-btn" data-fpos="Defense" onclick="toggleFootballPosition('Defense')">Defense</button>
+          <button type="button" class="football-pos-btn" data-fpos="Goal Keeper" onclick="toggleFootballPosition('Goal Keeper')">Goal Keeper</button>
+        </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
         <button onclick="closePlayerEdit()" class="ghost">Cancel</button>
@@ -2166,6 +2217,112 @@ function normalizePlayerPositions(raw) {
   return result;
 }
 
+const VALID_SPORTS = ['cricket', 'football', 'badminton'];
+const FOOTBALL_POSITIONS = ['Forward', 'Midfield', 'Defense', 'Goal Keeper'];
+const SPORT_LABELS = { cricket: '🏏 Cricket', football: '⚽ Football', badminton: '🏸 Badminton' };
+const SPORT_SHORT_LABELS = { cricket: 'CRICKET', football: 'FOOTBALL', badminton: 'BADMINTON' };
+
+function normalizeSport(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  return VALID_SPORTS.includes(s) ? s : 'cricket';
+}
+
+function getCurrentSport() {
+  return normalizeSport(STATE?.sport || STATE?.room?.sport || 'cricket');
+}
+
+function getSportLabel(sport = getCurrentSport()) {
+  return SPORT_LABELS[normalizeSport(sport)] || SPORT_LABELS.cricket;
+}
+
+function normalizeFootballPositions(raw) {
+  const input = normalizePlayerPositions(raw);
+  const matched = [];
+  for (const item of input) {
+    const lower = item.toLowerCase().replace(/\s+/g, '');
+    const found = FOOTBALL_POSITIONS.find(fp => fp.toLowerCase().replace(/\s+/g, '') === lower);
+    if (found && !matched.includes(found)) matched.push(found);
+  }
+  return matched;
+}
+
+function sanitizePositionLimits(raw) {
+  const out = {};
+  for (const pos of FOOTBALL_POSITIONS) {
+    const val = raw && raw[pos];
+    if (val === '' || val === null || val === undefined) {
+      out[pos] = null;
+    } else {
+      const n = Math.floor(Number(val));
+      out[pos] = (Number.isFinite(n) && n >= 0) ? Math.min(n, 99) : null;
+    }
+  }
+  return out;
+}
+
+function getTeamCategoryPurchases(team, catId) {
+  const val = team?.purchases?.[catId];
+  if (Array.isArray(val)) return val.filter(Boolean);
+  if (typeof val === 'string' && val.trim()) return [val.trim()];
+  return [];
+}
+
+function teamHasPurchasedPlayer(team, catId, playerName) {
+  return getTeamCategoryPurchases(team, catId).includes(playerName);
+}
+
+function getAllTeamPurchases(team) {
+  const list = [];
+  Object.entries(team?.purchases || {}).forEach(([catId, val]) => {
+    if (Array.isArray(val)) {
+      val.filter(Boolean).forEach(name => list.push({ cat: catId, name }));
+    } else if (typeof val === 'string' && val.trim()) {
+      list.push({ cat: catId, name: val.trim() });
+    }
+  });
+  return list;
+}
+
+function getTeamFootballPositionCounts(team) {
+  const counts = { Forward: 0, Midfield: 0, Defense: 0, 'Goal Keeper': 0 };
+  const limits = sanitizePositionLimits(team?.positionLimits);
+  const acquired = getAllTeamPurchases(team);
+  const players = acquired.map(({ cat, name }) => {
+    const p = (STATE.playersSnapshot?.[cat] || []).find(x => x.name === name);
+    return normalizeFootballPositions(p?.positions || p?.position || []);
+  });
+  players.filter(posList => posList.length === 1).forEach(([pos]) => {
+    counts[pos] = (counts[pos] || 0) + 1;
+  });
+  players.filter(posList => posList.length > 1).forEach(posList => {
+    const openSlot = posList.find(pos => limits[pos] === null || counts[pos] < limits[pos]);
+    const target = openSlot || posList[0];
+    counts[target] = (counts[target] || 0) + 1;
+  });
+  return { counts, limits };
+}
+
+function canTeamAddFootballPlayer(team, playerPositions) {
+  const positions = normalizeFootballPositions(playerPositions);
+  if (!positions.length) return { ok: true };
+  const { counts, limits } = getTeamFootballPositionCounts(team);
+  const openPos = positions.find(pos => limits[pos] === null || counts[pos] < limits[pos]);
+  if (openPos) return { ok: true, slot: openPos, counts, limits };
+  return { ok: false, counts, limits };
+}
+
+function footballQuotaBadgesHTML(team) {
+  if (getCurrentSport() !== 'football') return '';
+  const { counts, limits } = getTeamFootballPositionCounts(team);
+  const shortMap = { Forward: 'FWD', Midfield: 'MID', Defense: 'DEF', 'Goal Keeper': 'GK' };
+  return `<div class="football-quota-pills">${FOOTBALL_POSITIONS.map(pos => {
+    const lim = limits[pos];
+    const cnt = counts[pos] || 0;
+    const isFull = lim !== null && cnt >= lim;
+    return `<span class="football-quota-pill ${isFull ? 'is-full' : ''}">${shortMap[pos]} ${cnt}/${lim === null ? '∞' : lim}</span>`;
+  }).join('')}</div>`;
+}
+
 function makeCasinoCodeReels(code) {
   const symbols = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789';
   return String(code || '----').split('').map((finalChar, index) => {
@@ -2409,8 +2566,9 @@ function makeRecommendedTournament(room, idea = false) {
   card.type = 'button';
   card.className = 'room-tile room-recommendation';
   card.onclick = () => idea ? openCreateRoom(room.name) : openAuctionRoom(room.id);
-  const reason = idea ? 'TOURNAMENT IDEA' : room.live ? 'LIVE NOW' : 'BUILDING THE LINEUP';
-  const description = idea ? room.description : `${Number(room.teams)} teams registered. ${room.live ? 'Follow the bidding as it happens.' : 'Join your team or take a viewer seat.'}`;
+  const sport = normalizeSport(room.sport || 'cricket');
+  const reason = idea ? 'TOURNAMENT IDEA' : `${SPORT_SHORT_LABELS[sport]} · ${room.live ? 'LIVE NOW' : 'BUILDING THE LINEUP'}`;
+  const description = idea ? room.description : `${Number(room.teams)} teams registered. ${room.live ? 'Follow the live event.' : 'Join your team or take a viewer seat.'}`;
   card.innerHTML = `<span class="room-eyebrow">${reason}</span><strong>${escapeHTML(room.name)}</strong><small>${escapeHTML(description)}</small><div class="room-tile-footer"><span>${idea ? 'Create your own room' : 'Password access'}</span><span>${idea ? 'Get started' : 'Enter room'} &rarr;</span></div>`;
   return card;
 }
@@ -2456,12 +2614,32 @@ window.renderRooms = () => {
   rooms.forEach(room => {
     const card = document.createElement('button');
     card.type = 'button'; card.className = 'room-tile'; card.onclick = () => openAuctionRoom(room.id);
-    card.innerHTML = `<span class="room-eyebrow">${room.live ? 'LIVE BIDDING' : 'TOURNAMENT ROOM'}</span><h3>${escapeHTML(room.name)}</h3><small class="mono">${escapeHTML(room.id)}</small><div class="room-tile-footer"><span>${Number(room.teams)} teams &middot; Password access</span><span>Enter room &rarr;</span></div>`;
+    const sport = normalizeSport(room.sport || 'cricket');
+    card.innerHTML = `<span class="room-eyebrow">${SPORT_SHORT_LABELS[sport]} &middot; ${room.live ? 'LIVE NOW' : 'TOURNAMENT ROOM'}</span><h3>${escapeHTML(room.name)}</h3><small class="mono">${escapeHTML(room.id)}</small><div class="room-tile-footer"><span>${Number(room.teams)} teams &middot; Password access</span><span>Enter room &rarr;</span></div>`;
     list.append(card);
   });
 };
+window.selectRoomSport = (sport) => {
+  const normalized = normalizeSport(sport);
+  const input = document.getElementById('roomSport');
+  if (input) input.value = normalized;
+  document.querySelectorAll('#createRoomForm .sport-option-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.sport === normalized);
+  });
+  const nameInput = document.getElementById('roomName');
+  if (nameInput) {
+    const placeholders = {
+      cricket: 'e.g. Premier Cricket League 2026',
+      football: 'e.g. Champions Football League 2026',
+      badminton: 'e.g. Smash Badminton Cup 2026'
+    };
+    nameInput.placeholder = placeholders[normalized];
+  }
+};
 window.openCreateRoom = (suggestedName = '') => {
   document.getElementById('roomName').value = suggestedName;
+  const guessed = /football/i.test(suggestedName) ? 'football' : /badminton/i.test(suggestedName) ? 'badminton' : 'cricket';
+  selectRoomSport(guessed);
   document.getElementById('createRoomForm').classList.remove('hidden'); document.getElementById('joinRoomForm').classList.add('hidden');
   document.getElementById('roomDialogTitle').textContent='Create auction room'; document.getElementById('roomDialogEyebrow').textContent='NEW TOURNAMENT'; document.getElementById('roomDialogMsg').textContent=''; document.getElementById('roomDialog').showModal();
 };
@@ -2508,8 +2686,9 @@ window.copyRoomLink = async () => { const url=new URL(location.href);url.searchP
 window.createRoom = () => {
   if(!socket.connected) { document.getElementById('roomDialogMsg').textContent='Server is connecting. Please try again shortly.'; return; }
   const password=document.getElementById('roomAdminPassword').value;
+  const sport=normalizeSport(document.getElementById('roomSport')?.value || 'cricket');
   pendingAuthSession={kind:'manager',password};
-  socket.emit('room:create',{name:document.getElementById('roomName').value.trim(),password,viewerPassword:document.getElementById('roomViewerPassword').value});
+  socket.emit('room:create',{name:document.getElementById('roomName').value.trim(),password,viewerPassword:document.getElementById('roomViewerPassword').value,sport});
 };
 let roomLinkOpened=false;
 socket.on('rooms:list', rooms => { availableRooms=rooms; renderRooms(); const id=new URLSearchParams(location.search).get('room'); if(id && !roomLinkOpened && !getSavedSession()){roomLinkOpened=true;openAuctionRoom(id);} });
@@ -2536,13 +2715,28 @@ window.selectLoginTeam = (teamId) => {
 };
 
 function updateLiveIndicator() {
-  const auctionLive = !!activePlayer || !!STATE.codeShuffleActive || (STATE.lotteryQueue || []).length > 0;
+  const isBadmintonLive = getCurrentSport() === 'badminton' && STATE.badmintonDraft?.phase === 'picking';
+  const auctionLive = isBadmintonLive || !!activePlayer || !!STATE.codeShuffleActive || (STATE.lotteryQueue || []).length > 0;
   ['viewerLiveStatus', 'teamLiveStatus'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', !auctionLive));
   updateHeaderLiveTicker();
 }
 
 function updateHeaderLiveTicker() {
   if (!appContainer) return;
+  if (getCurrentSport() === 'badminton') {
+    const draft = STATE.badmintonDraft || {};
+    if (draft.phase === 'picking' && Array.isArray(draft.order) && draft.order.length) {
+      const turnTeamId = draft.order[(Number(draft.turnIndex) || 0) % draft.order.length];
+      const turnTeam = STATE.teams.find(t => t.id === turnTeamId);
+      const cap = turnTeam ? getTeamCaptain(turnTeam).name : '';
+      appContainer.dataset.liveTicker = `LIVE DRAFT · ROUND ${Number(draft.round) || 1}: ${turnTeam ? turnTeam.name : turnTeamId}${cap ? ` (Capt. ${cap})` : ''} ON THE CLOCK`;
+    } else if (draft.phase === 'completed') {
+      appContainer.dataset.liveTicker = 'BADMINTON DRAFT COMPLETE';
+    } else {
+      appContainer.dataset.liveTicker = 'LIVE DRAFT: WAITING FOR TEAM LOTTERY';
+    }
+    return;
+  }
   const revealInProgress = activePlayer?.revealCode && (
     document.getElementById('liveAuctionMain')?.classList.contains('is-revealing-player') ||
     document.getElementById('livePlayerBody')?.classList.contains('is-preparing-player') ||
@@ -2616,27 +2810,42 @@ function getLiveBidContext() {
 }
 
 function getNextCategoryReserve(team, activeCategoryId) {
+  if (getCurrentSport() !== 'cricket') return 0;
   const activeIndex = STATE.categories.findIndex(cat => cat.id === activeCategoryId);
   return STATE.categories.reduce((total, cat, index) => {
     const isUpcoming = activeIndex === -1 ? cat.id !== activeCategoryId : index > activeIndex;
-    if (!isUpcoming || team.purchases?.[cat.id]) return total;
+    if (!isUpcoming || getTeamCategoryPurchases(team, cat.id).length > 0) return total;
     return total + (Number(cat.base) || 0);
   }, 0);
 }
 
 function canTeamBidActivePlayer(team, bidPrice) {
-  if (!team || !activePlayer) return { ok: false, reserve: 0, purse: 0 };
+  if (!team || !activePlayer) return { ok: false, reserve: 0, purse: 0, reason: '' };
+  const sport = getCurrentSport();
   const purse = Number(team.purse) || 0;
   const reserve = getNextCategoryReserve(team, activePlayer.category);
-  const alreadyFilledCategory = !!team.purchases?.[activePlayer.category];
-  const ok = !alreadyFilledCategory && purse >= bidPrice && purse - bidPrice >= reserve;
-  return { ok, reserve, purse };
+  if (sport === 'cricket') {
+    const alreadyFilledCategory = getTeamCategoryPurchases(team, activePlayer.category).length > 0;
+    const ok = !alreadyFilledCategory && purse >= bidPrice && purse - bidPrice >= reserve;
+    return { ok, reserve, purse, reason: alreadyFilledCategory ? 'category' : 'purse' };
+  }
+  if (sport === 'football') {
+    const posCheck = canTeamAddFootballPlayer(team, activePlayer.positions || activePlayer.position);
+    if (!posCheck.ok) return { ok: false, reserve: 0, purse, reason: 'position' };
+    const ok = purse >= bidPrice;
+    return { ok, reserve: 0, purse, reason: ok ? '' : 'purse' };
+  }
+  return { ok: purse >= bidPrice, reserve: 0, purse, reason: '' };
 }
 
 function isTeamRTMEligibleForPlayer(team, player = activePlayer) {
   if (!team || !player) return false;
   const key = `${player.category}:${player.name}`;
-  return STATE.previousOwners?.[key] === team.id && !team.rtmUsed && !team.purchases?.[player.category];
+  if (STATE.previousOwners?.[key] !== team.id || team.rtmUsed) return false;
+  const sport = getCurrentSport();
+  if (sport === 'cricket') return getTeamCategoryPurchases(team, player.category).length === 0;
+  if (sport === 'football') return canTeamAddFootballPlayer(team, player.positions || player.position).ok;
+  return true;
 }
 
 function hasTeamRTMLockedImpact(teamId, player = activePlayer) {
@@ -2648,14 +2857,19 @@ function hasTeamRTMLockedImpact(teamId, player = activePlayer) {
 function getRTMOfferOptions(team) {
   if (!team || !activePlayer) return { options: [], currentPrice: 0, inc: 0, maxOffer: 0, reserve: 0 };
   const { currentPrice, inc } = getLiveBidContext();
-  const reserve = STATE.categories.reduce((total, cat) => {
-    if (cat.id !== activePlayer.category && !team.purchases?.[cat.id]) return total + (Number(cat.base) || 0);
-    return total;
-  }, 0);
+  const sport = getCurrentSport();
+  const reserve = sport === 'cricket'
+    ? STATE.categories.reduce((total, cat) => {
+        if (cat.id !== activePlayer.category && getTeamCategoryPurchases(team, cat.id).length === 0) return total + (Number(cat.base) || 0);
+        return total;
+      }, 0)
+    : 0;
   const maxOffer = Math.max(0, (Number(team.purse) || 0) - reserve);
-  const alreadyFilledCategory = !!team.purchases?.[activePlayer.category];
+  const blocked = sport === 'cricket'
+    ? getTeamCategoryPurchases(team, activePlayer.category).length > 0
+    : (sport === 'football' ? !canTeamAddFootballPlayer(team, activePlayer.positions || activePlayer.position).ok : false);
   const options = [];
-  if (!alreadyFilledCategory && inc > 0) {
+  if (!blocked && inc > 0) {
     for (let price = currentPrice + inc; price <= maxOffer; price += inc) options.push(price);
   }
   return { options, currentPrice, inc, maxOffer, reserve };
@@ -2695,14 +2909,14 @@ function updateLiveEligibility() {
       const bidBtn = document.getElementById('btnTeamBid');
       if (bidBtn && !ok && !bidBtn.disabled) {
           bidBtn.disabled = true;
-          bidBtn.innerHTML = `CAN'T BID`;
+          bidBtn.innerHTML = availability.reason === 'position' ? `POSITION FULL` : `CAN'T BID`;
           bidBtn.style.opacity = '0.45';
       }
       if (!ok && STATE.biddingActive) {
         const toastKey = `${key}:${CURRENT_USER.teamId}:${nextBid}`;
         if (blockedBidToastKey !== toastKey) {
           blockedBidToastKey = toastKey;
-          showToast("You can't bid anymore for this player");
+          showToast(availability.reason === 'position' ? 'Position limit reached for this player' : "You can't bid anymore for this player");
         }
       }
     }
@@ -2933,7 +3147,10 @@ function updateTeamPopupActionButtons(player = activePlayer) {
       rtmBtn.disabled = !rtmEligible;
       rtmBtn.style.opacity = rtmEligible ? '1' : '0.35';
       rtmBtn.style.filter = rtmEligible ? 'none' : 'grayscale(1)';
-      rtmBtn.innerHTML = myTeam.rtmUsed ? '🔁 RTM USED' : myTeam.purchases?.[player.category] ? '🔁 RTM LOCKED' : '🔁 USE RTM';
+      const sport = getCurrentSport();
+      const catFilled = sport === 'cricket' && getTeamCategoryPurchases(myTeam, player.category).length > 0;
+      const posFull = sport === 'football' && !canTeamAddFootballPlayer(myTeam, player.positions || player.position).ok;
+      rtmBtn.innerHTML = myTeam.rtmUsed ? '🔁 RTM USED' : (catFilled || posFull) ? '🔁 RTM LOCKED' : '🔁 USE RTM';
     } else {
       rtmBtn.classList.add('hidden');
       rtmBtn.disabled = true;
@@ -3178,29 +3395,32 @@ function buildNavItems(sections) {
 function setupUI(preferredSectionId = 'sectionDashboard') {
   const isAdmin = CURRENT_USER.role === 'admin';
   const isTeam = CURRENT_USER.role === 'team';
+  const sport = getCurrentSport();
+  const isBadminton = sport === 'badminton';
   const myTeam = STATE.teams.find(t => t.id === CURRENT_USER.teamId);
   const label = isTeam ? (myTeam ? myTeam.name : CURRENT_USER.teamId) : CURRENT_USER.hostId;
 
   let sections = [{ id: 'sectionDashboard', label: 'Dashboard', icon: '▦' }];
-  if (isAdmin || isTeam || CURRENT_USER.role === 'listener') sections.push({ id: 'sectionLiveAuction', label: 'Live Bidding', icon: '⚒' });
+  if (isAdmin || isTeam || CURRENT_USER.role === 'listener') sections.push({ id: 'sectionLiveAuction', label: isBadminton ? 'Live Draft' : 'Live Bidding', icon: isBadminton ? '🏸' : '⚒' });
   sections.push({ id: 'sectionPlayerDatabase', label: 'Player DB', icon: '♚' });
   if (isAdmin) sections.push({ id: 'sectionTeamConfig', label: 'Team Config', icon: '⚙' });
 
   buildNavItems(sections);
-  document.getElementById('roleDisplay').innerHTML = isTeam ? `${CURRENT_USER.role.toUpperCase()} · ${teamNameWithLogoHTML(myTeam, 20)}` : `${CURRENT_USER.role.toUpperCase()} · ${label}`;
-  document.getElementById('dashWelcomeName').innerHTML = isAdmin ? '' : (isTeam ? teamNameWithLogoHTML(myTeam, 30) : label);
+  document.getElementById('roleDisplay').innerHTML = isTeam ? `${CURRENT_USER.role.toUpperCase()} · ${teamNameWithLogoHTML(myTeam, 20)}` : `${CURRENT_USER.role.toUpperCase()} · ${escapeHTML(label)}`;
+  document.getElementById('dashWelcomeName').innerHTML = isAdmin ? '' : (isTeam ? teamNameWithLogoHTML(myTeam, 30) : escapeHTML(label));
 
   if (isAdmin) {
     document.getElementById('dashAdminView').classList.remove('hidden');
     document.getElementById('dashAdminView').innerHTML = `
       <div class="admin-command-row">
           <div class="admin-command-meta">
+            <span>${getSportLabel(sport)}</span>
             <span>${STATE.teams.length || 0} Teams Active</span>
-            <span>${STATE.categories.length || 0} Auction Sets</span>
+            <span>${STATE.categories.length || 0} Sets</span>
           </div>
           <button class="ghost admin-command-card" onclick="showSection('sectionTeamConfig')">⚙ Configure Teams</button>
           <button class="ghost admin-command-card" onclick="showSection('sectionPlayerDatabase')">♚ Player Database</button>
-          <button class="green admin-command-card" onclick="showSection('sectionLiveAuction')">⚒ Go To Live Auction</button>
+          <button class="green admin-command-card" onclick="showSection('sectionLiveAuction')">${isBadminton ? '🏸 Go To Live Draft' : '⚒ Go To Live Auction'}</button>
       </div>
       <div>
           <div id="adminTeamsSummary" class="admin-franchise-grid"></div>
@@ -3208,15 +3428,15 @@ function setupUI(preferredSectionId = 'sectionDashboard') {
       <div class="admin-lower-grid">
         <div class="glass next-player-panel">
           <div class="next-player-copy">
-            <div style="color:var(--accent);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.16em;margin-bottom:10px">Upcoming marquee player</div>
-            <h3 id="adminNextPlayerName">Awaiting Shuffle</h3>
+            <div style="color:var(--accent);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.16em;margin-bottom:10px">${isBadminton ? 'Captain Pick Draft' : 'Upcoming marquee player'}</div>
+            <h3 id="adminNextPlayerName">${isBadminton ? 'Team Lottery Mode' : 'Awaiting Shuffle'}</h3>
             <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px">
-              <span class="chip chip-cyan" id="adminNextBase">Base Price --</span>
-              <span class="chip chip-cyan" id="adminNextSet">Set --</span>
+              <span class="chip chip-cyan" id="adminNextBase">${isBadminton ? getSportLabel(sport) : 'Base Price --'}</span>
+              <span class="chip chip-cyan" id="adminNextSet">${isBadminton ? '1st to Last Picks' : 'Set --'}</span>
             </div>
             <button class="ghost" onclick="showSection('sectionPlayerDatabase')" style="margin-top:26px">View Full Stats</button>
           </div>
-          <div class="next-player-art">IPL</div>
+          <div class="next-player-art">${sport === 'football' ? 'FTB' : sport === 'badminton' ? 'BDM' : 'IPL'}</div>
         </div>
         <div class="glass stat-panel" id="adminAuctionStats"></div>
       </div>
@@ -3225,18 +3445,21 @@ function setupUI(preferredSectionId = 'sectionDashboard') {
 
   document.getElementById('dashTeamView').classList.toggle('hidden', !isTeam);
   document.getElementById('dashViewerView').classList.toggle('hidden', CURRENT_USER.role !== 'listener');
-  document.getElementById('adminBidControls').classList.toggle('hidden', !isAdmin);
-  document.getElementById('adminActionButtons').classList.toggle('hidden', !isAdmin);
-  document.getElementById('viewerPriceDisplay').classList.remove('hidden');
-  document.getElementById('teamActionButtons').classList.toggle('hidden', !isTeam);
+  document.getElementById('adminBidControls').classList.toggle('hidden', !isAdmin || isBadminton);
+  document.getElementById('adminActionButtons').classList.toggle('hidden', !isAdmin || isBadminton);
+  document.getElementById('viewerPriceDisplay').classList.toggle('hidden', isBadminton);
+  document.getElementById('teamActionButtons').classList.toggle('hidden', !isTeam || isBadminton);
   document.getElementById('adminPlayerDatabaseConfig').classList.toggle('hidden', !isAdmin);
   document.getElementById('btnResetSystem').classList.toggle('hidden', !isAdmin);
   document.getElementById('btnExportAdmin').classList.toggle('hidden', !isAdmin);
-  document.getElementById('btnPauseTimer')?.classList.toggle('hidden', !isAdmin);
-  document.getElementById('btnCloseLivePopup')?.classList.toggle('hidden', !isAdmin);
-  document.getElementById('liveShuffleToolbar')?.classList.toggle('hidden', !isAdmin);
+  document.getElementById('btnPauseTimer')?.classList.toggle('hidden', !isAdmin || isBadminton);
+  document.getElementById('btnCloseLivePopup')?.classList.toggle('hidden', !isAdmin || isBadminton);
+  document.getElementById('liveShuffleToolbar')?.classList.toggle('hidden', !isAdmin || isBadminton);
+  document.getElementById('auctionIdleState')?.classList.toggle('hidden', isBadminton);
+  document.getElementById('badmintonDraftPanel')?.classList.toggle('hidden', !isBadminton);
+  if (isBadminton) document.getElementById('auctionPlayerPopup')?.classList.add('hidden');
 
-  if (isAdmin) {
+  if (isAdmin && !isBadminton) {
     document.getElementById('idleWaitingMessage').classList.add('hidden');
     document.getElementById('adminAuctionQueue').classList.remove('hidden');
   }
@@ -3250,7 +3473,7 @@ function formatAuctionCr(value) {
 }
 
 function getTeamSpendDetails(team) {
-    const purchases = Object.entries(team.purchases || {}).map(([cat, name]) => {
+    const purchases = getAllTeamPurchases(team).map(({ cat, name }) => {
         const key = `${cat}:${name}`;
         const price = Number(STATE.soldPrices?.[key]) || 0;
         return { cat, name, price };
@@ -3342,6 +3565,7 @@ function renderAdminTeamsSummary() {
             </div>
             <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.14em;margin-bottom:8px">Top Acquisitions</div>
             <div class="team-purchase-list">${topRows.join('')}</div>
+            ${footballQuotaBadgesHTML(t)}
         </div>`;
     });
 
@@ -3349,18 +3573,19 @@ function renderAdminTeamsSummary() {
     const nextName = document.getElementById('adminNextPlayerName');
     const nextBase = document.getElementById('adminNextBase');
     const nextSet = document.getElementById('adminNextSet');
-    if (nextName) nextName.textContent = next ? next.name : 'Awaiting Shuffle';
-    if (nextBase) nextBase.textContent = next ? `Base Price ${formatAuctionCr(next.base)}` : 'Base Price --';
-    if (nextSet) nextSet.textContent = next ? `Set ${next.category}` : 'Set --';
+    const isBadminton = getCurrentSport() === 'badminton';
+    if (nextName) nextName.textContent = isBadminton ? 'Team Lottery Mode' : (next ? next.name : 'Awaiting Shuffle');
+    if (nextBase) nextBase.textContent = isBadminton ? getSportLabel('badminton') : (next ? `Base Price ${formatAuctionCr(next.base)}` : 'Base Price --');
+    if (nextSet) nextSet.textContent = isBadminton ? '1st to Last Picks' : (next ? `Set ${next.category}` : 'Set --');
 
-    const soldCount = STATE.teams.reduce((sum, t) => sum + Object.keys(t.purchases || {}).length, 0);
+    const soldCount = STATE.teams.reduce((sum, t) => sum + getAllTeamPurchases(t).length, 0);
     const totalPlayers = STATE.categories.reduce((sum, c) => sum + (STATE.playersSnapshot[c.id] || []).length, 0);
     const stats = document.getElementById('adminAuctionStats');
     if (stats) {
         const soldPct = totalPlayers ? Math.round((soldCount / totalPlayers) * 100) : 0;
         stats.innerHTML = `
-          <div style="color:var(--amber);font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:18px">Auction Statistics</div>
-          <div style="display:flex;justify-content:space-between;color:#d7deeb;font-size:13px"><span>Players Sold</span><span>${soldCount} / ${totalPlayers || 0}</span></div>
+          <div style="color:var(--amber);font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:18px">${isBadminton ? 'Draft Statistics' : 'Auction Statistics'}</div>
+          <div style="display:flex;justify-content:space-between;color:#d7deeb;font-size:13px"><span>${isBadminton ? 'Players Picked' : 'Players Sold'}</span><span>${soldCount} / ${totalPlayers || 0}</span></div>
           <div class="stat-bar"><span style="width:${soldPct}%"></span></div>
           <div style="display:flex;justify-content:space-between;color:#d7deeb;font-size:13px"><span>Total Purse Spent</span><span>${formatAuctionCr(totalSpent)}</span></div>
           <div class="stat-bar"><span style="width:${Math.min(100, Math.round(totalSpent))}%"></span></div>
@@ -3371,11 +3596,171 @@ function renderAdminTeamsSummary() {
     }
 }
 
+window.startBadmintonLottery = () => {
+  const input = document.getElementById('badmintonMaxPicks');
+  const maxVal = input && input.value.trim() !== '' ? Number(input.value) : null;
+  socket.emit('badminton:start_lottery', { maxPicksPerTeam: maxVal });
+};
+
+window.pickBadmintonPlayer = (category, name) => {
+  if (!category || !name) return;
+  socket.emit('badminton:pick_player', { category, name });
+};
+
+window.resetBadmintonDraft = (clearPicks = false) => {
+  if (clearPicks && !confirm('Clear all picked players and reset the lottery order?')) return;
+  socket.emit('badminton:reset_draft', { clearPicks: !!clearPicks });
+};
+
+function renderBadmintonDraftPanel() {
+  const panel = document.getElementById('badmintonDraftPanel');
+  if (!panel) return;
+  if (getCurrentSport() !== 'badminton') {
+    panel.classList.add('hidden');
+    return;
+  }
+  panel.classList.remove('hidden');
+  document.getElementById('auctionIdleState')?.classList.add('hidden');
+  document.getElementById('auctionPlayerPopup')?.classList.add('hidden');
+
+  const draft = STATE.badmintonDraft || { phase: 'lobby', order: [], turnIndex: 0, round: 1, maxPicksPerTeam: null, picks: [] };
+  const isAdmin = CURRENT_USER.role === 'admin';
+  const isTeam = CURRENT_USER.role === 'team';
+  const phase = draft.phase || 'lobby';
+  const order = Array.isArray(draft.order) ? draft.order : [];
+  const turnIdx = order.length ? ((Number(draft.turnIndex) || 0) % order.length) : 0;
+  const activeTurnTeamId = (phase === 'picking' && order.length) ? order[turnIdx] : null;
+  const activeTurnTeam = activeTurnTeamId ? STATE.teams.find(t => t.id === activeTurnTeamId) : null;
+  const canPickNow = phase === 'picking' && (isAdmin || (isTeam && CURRENT_USER.teamId === activeTurnTeamId));
+
+  const availablePlayers = [];
+  (STATE.categories || []).forEach(cat => {
+    ((STATE.playersSnapshot && STATE.playersSnapshot[cat.id]) || []).forEach(p => {
+      const owned = STATE.teams.some(t => teamHasPurchasedPlayer(t, cat.id, p.name));
+      if (!owned) availablePlayers.push({ catId: cat.id, base: cat.base, ...p });
+    });
+  });
+
+  const activeCaptainName = activeTurnTeam ? getTeamCaptain(activeTurnTeam).name : '';
+  let statusBadge = 'Awaiting Team Lottery';
+  if (phase === 'picking' && activeTurnTeam) {
+    statusBadge = `Round ${Number(draft.round) || 1} · Pick #${(draft.picks?.length || 0) + 1} · On the Clock: ${activeTurnTeam.name}${activeCaptainName ? ` (Capt. ${activeCaptainName})` : ''}`;
+  } else if (phase === 'completed') {
+    statusBadge = `Draft Completed (${draft.picks?.length || 0} Picks)`;
+  }
+
+  const adminControlsHtml = isAdmin ? `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px;border-radius:12px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08)">
+    <div style="display:flex;align-items:center;gap:8px">
+      <label for="badmintonMaxPicks" style="margin:0;font-size:10px;color:var(--muted);white-space:nowrap">Max Picks / Team</label>
+      <input id="badmintonMaxPicks" type="number" min="1" max="50" value="${draft.maxPicksPerTeam ? escapeHTML(draft.maxPicksPerTeam) : ''}" placeholder="All" style="width:78px;margin:0;padding:7px 9px;font-size:12px">
+    </div>
+    <button type="button" class="btn-primary small" onclick="startBadmintonLottery()">🎲 ${order.length ? 'Re-run Team Lottery' : 'Run Team Lottery'}</button>
+    ${order.length ? `<button type="button" class="ghost small" onclick="resetBadmintonDraft(false)">↺ Reset Lottery Order</button>` : ''}
+    ${(order.length || (draft.picks && draft.picks.length)) ? `<button type="button" class="ghost small" style="color:var(--danger);border-color:rgba(239,68,68,0.28)" onclick="resetBadmintonDraft(true)">↺ Reset Draft &amp; Picks</button>` : ''}
+  </div>` : '';
+
+  const orderCardsHtml = order.length
+    ? order.map((tid, idx) => {
+        const team = STATE.teams.find(t => t.id === tid);
+        if (!team) return '';
+        const isCurrent = phase === 'picking' && idx === turnIdx;
+        const isMine = isTeam && CURRENT_USER.teamId === team.id;
+        const pickCount = getAllTeamPurchases(team).length;
+        const maxLabel = draft.maxPicksPerTeam ? ` / ${draft.maxPicksPerTeam}` : '';
+        return `<div class="draft-order-card ${isCurrent ? 'is-active-turn' : ''}" data-draft-team="${escapeHTML(team.id)}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span class="draft-rank-badge">#${idx + 1}</span>
+            <span class="chip ${isCurrent ? 'chip-emerald' : 'chip-cyan'}" style="font-size:9px;padding:2px 8px">${pickCount}${maxLabel} Picks</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:9px;min-width:0">
+            ${teamAvatarHTML(team, 30)}
+            <div style="min-width:0">
+              <div class="word-break" style="font-weight:800;font-size:13px;color:white">${escapeHTML(team.name)}</div>
+              ${isCurrent ? `<div style="font-size:10px;font-weight:800;color:#66ff63;margin-top:2px">${isMine ? 'YOUR TURN TO PICK!' : 'ON THE CLOCK'}</div>` : ''}
+            </div>
+          </div>
+          ${captainPillHTML(team, true)}
+        </div>`;
+      }).join('')
+    : `<div style="color:var(--muted);font-size:12px;padding:18px;border:1px dashed rgba(255,255,255,0.1);border-radius:12px;text-align:center">${isAdmin ? 'Configure your teams &amp; players, then click <strong>🎲 Run Team Lottery</strong> to draw the 1st-to-last captain pick order.' : 'Waiting for Admin to run the Badminton team lottery.'}</div>`;
+
+  const availableHtml = availablePlayers.length
+    ? `<div class="player-grid-lg" id="badmintonAvailableGrid"></div>`
+    : `<div style="text-align:center;padding:24px;color:var(--muted);font-size:12px;border:1px dashed rgba(255,255,255,0.08);border-radius:12px">No unpicked players remaining in the pool.</div>`;
+
+  const picksList = Array.isArray(draft.picks) ? [...draft.picks].reverse() : [];
+  const logHtml = picksList.length
+    ? picksList.map(pk => {
+        const team = STATE.teams.find(t => t.id === pk.teamId);
+        return `<div class="draft-pick-row">
+          <span class="word-break"><strong style="color:var(--amber)">#${pk.pickNumber}</strong> <span style="color:var(--muted)">(R${pk.round})</span> · <strong style="color:white">${escapeHTML(pk.name)}</strong> <span style="color:var(--cyan);font-size:10px">[${escapeHTML(pk.category)}]</span></span>
+          <span class="word-break" style="color:#66ff63;font-weight:700">${escapeHTML(team ? team.name : pk.teamId)}</span>
+        </div>`;
+      }).join('')
+    : `<div style="color:var(--muted);font-size:12px;padding:12px;text-align:center">No captain picks yet.</div>`;
+
+  panel.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-bottom:1px solid rgba(255,255,255,0.08);padding-bottom:14px">
+      <div>
+        <div style="font-size:10px;color:var(--cyan);font-weight:800;text-transform:uppercase;letter-spacing:0.16em">🏸 Badminton Captain Draft</div>
+        <h3 style="font-family:var(--font-display);font-size:1.1rem;font-weight:800;color:white;margin-top:4px">${escapeHTML(statusBadge)}</h3>
+      </div>
+      <span class="chip ${phase === 'picking' ? 'chip-emerald' : phase === 'completed' ? 'chip-amber' : 'chip-cyan'}">${escapeHTML(phase.toUpperCase())}</span>
+    </div>
+    ${adminControlsHtml}
+    <div>
+      <div class="dashboard-section-label">Lottery Order (1st → Last Captain Pick)</div>
+      <div class="draft-order-strip">${orderCardsHtml}</div>
+    </div>
+    <div>
+      <div class="dashboard-section-label">Available Players (${availablePlayers.length})</div>
+      ${availableHtml}
+    </div>
+    <div>
+      <div class="dashboard-section-label">Draft Picks Log</div>
+      <div class="draft-picks-log">${logHtml}</div>
+    </div>
+  `;
+
+  const grid = panel.querySelector('#badmintonAvailableGrid');
+  if (grid && availablePlayers.length) {
+    availablePlayers.forEach(p => {
+      const tile = document.createElement('div');
+      tile.innerHTML = makeTileHTML(p, p.catId, p.price || p.base || 0, false, false, null);
+      const card = tile.firstElementChild;
+      if (phase === 'picking') {
+        const footer = document.createElement('div');
+        footer.style.cssText = 'padding:0 12px 12px';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = canPickNow ? 'green small draft-pick-btn' : 'ghost small draft-pick-btn';
+        btn.style.cssText = 'width:100%;font-size:11px;padding:8px 10px';
+        btn.disabled = !canPickNow;
+        btn.dataset.cat = p.catId;
+        btn.dataset.name = p.name;
+        btn.textContent = canPickNow ? '✓ Pick Player' : (activeTurnTeam ? `Waiting: ${activeTurnTeam.name}` : 'Waiting');
+        if (canPickNow) btn.onclick = () => pickBadmintonPlayer(p.catId, p.name);
+        footer.appendChild(btn);
+        card.appendChild(footer);
+      }
+      grid.appendChild(card);
+    });
+  }
+}
+
+socket.on('badminton:picked', (data) => {
+  if (!data) return;
+  const team = STATE.teams.find(t => t.id === data.teamId);
+  log(`<span style="color:var(--emerald);font-weight:700">DRAFT #${escapeHTML(data.pickNumber)}</span>: ${escapeHTML(data.name)} → <span style="color:var(--accent-2);font-weight:700">${escapeHTML(team ? team.name : data.teamId)}</span>`);
+});
+
 function updateTournamentHeading() {
   const name = String(STATE.room?.name || '').trim();
-  const title = name ? (/\bauction$/i.test(name) ? name : name + ' Auction') : 'Auction';
+  const sport = getCurrentSport();
+  const suffix = sport === 'badminton' ? 'Draft' : 'Auction';
+  const title = name ? (/\b(auction|draft)$/i.test(name) ? name : `${name} ${suffix}`) : suffix;
   appContainer.dataset.tournamentTitle = title;
-  document.getElementById('tournamentHeading').textContent = title;
+  document.getElementById('tournamentHeading').textContent = `${getSportLabel(sport)} · ${title}`;
   document.title = title;
 }
 
@@ -3385,16 +3770,20 @@ function renderAll() {
   renderScoreboards();
   if (CURRENT_USER.role === 'team') renderMyTeam();
   if (CURRENT_USER.role === 'listener') renderViewerRosters();
-  if (CURRENT_USER.role !== 'admin') renderLiveIdleCode();
+  if (getCurrentSport() === 'badminton') {
+    renderBadmintonDraftPanel();
+  } else {
+    if (CURRENT_USER.role !== 'admin') renderLiveIdleCode();
+    if (CURRENT_USER.role === 'admin') renderLiveAdminQueue();
+  }
   renderDatabase();
   
   if (CURRENT_USER.role === 'admin') { 
       renderTeamConfigTable(); 
       renderAdminTeamsSummary(); 
-      renderLiveAdminQueue(); 
   }
   
-  if (activePlayer) { 
+  if (activePlayer && getCurrentSport() !== 'badminton') { 
       const key = `${activePlayer.category}:${activePlayer.name}`; 
       renderPopupPositions(activePlayer);
       updatePopupPrice(STATE.activeBids[key] || activePlayer.base, STATE.activeBidders ? STATE.activeBidders[key] : null);
@@ -3406,7 +3795,7 @@ function renderAll() {
 function getNextQueuedPlayer() {
   return (STATE.lotteryQueue || []).find(p => {
     const isActive = activePlayer && p.category === activePlayer.category && p.name === activePlayer.name;
-    return !isActive && !STATE.teams.some(t => t.purchases?.[p.category] === p.name);
+    return !isActive && !STATE.teams.some(t => teamHasPurchasedPlayer(t, p.category, p.name));
   });
 }
 
@@ -3529,15 +3918,18 @@ function renderScoreboards() {
     c.style.gap = '8px';
     c.style.alignContent = 'start'; // Prevents vertical stretching
 
+    const isBadminton = getCurrentSport() === 'badminton';
     STATE.teams.forEach(t => {
+      const count = getAllTeamPurchases(t).length;
       c.innerHTML += `<div data-team-id="${escapeHTML(t.id)}" class="score-tile" style="display:flex;align-items:center;text-align:left;gap:12px;padding:10px 12px;">
         ${teamAvatarHTML(t, 34)}
         ${captainPillHTML(t, 'compact')}
         <div style="flex:1;min-width:0;">
           <div style="font-family:var(--font-display);font-weight:700;font-size:12px;color:white;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(t.name)}</div>
-          <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">${t.purchases ? Object.keys(t.purchases).length : 0} players</div>
+          <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">${count} player${count === 1 ? '' : 's'}</div>
+          ${footballQuotaBadgesHTML(t)}
         </div>
-        <div class="mono" style="font-size:13px;font-weight:700;color:var(--cyan);background:rgba(34,211,238,0.06);border:1px solid rgba(34,211,238,0.12);border-radius:6px;padding:4px 8px;flex-shrink:0;">৳${t.purse}</div>
+        ${isBadminton ? '' : `<div class="mono" style="font-size:13px;font-weight:700;color:var(--cyan);background:rgba(34,211,238,0.06);border:1px solid rgba(34,211,238,0.12);border-radius:6px;padding:4px 8px;flex-shrink:0;">৳${t.purse}</div>`}
       </div>`;
     });
   });
@@ -3640,7 +4032,8 @@ function renderMyTeam() {
       <div class="mono" style="font-size:1.55rem;font-weight:700;color:var(--emerald);line-height:1">৳${t.purse}</div>
     </div>
   </div>
-  ${t.impactUsed ? `<div style="background:rgba(47,125,246,0.1);border:1px solid rgba(120,183,255,0.24);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:11px;color:var(--accent-2);font-weight:600;display:flex;align-items:center;gap:8px"><span>⚡</span> Impact Power Deployed</div>` : ''}`;
+  ${t.impactUsed ? `<div style="background:rgba(47,125,246,0.1);border:1px solid rgba(120,183,255,0.24);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:11px;color:var(--accent-2);font-weight:600;display:flex;align-items:center;gap:8px"><span>⚡</span> Impact Power Deployed</div>` : ''}
+  ${getCurrentSport() === 'football' ? `<div style="margin-bottom:12px"><div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.12em;margin-bottom:6px">Football Position Quotas</div>${footballQuotaBadgesHTML(t)}</div>` : ''}`;
   div.innerHTML += renderTeamSpendCharts(t);
   const rtmTaggedPlayers = getRTMTaggedPlayersForTeam(t.id);
   if (rtmTaggedPlayers.length) {
@@ -3652,12 +4045,12 @@ function renderMyTeam() {
     });
     div.appendChild(rtmGrid);
   }
-  const hasPurchases = t.purchases && Object.keys(t.purchases).length > 0;
-  if (!hasPurchases) { div.innerHTML += '<div style="text-align:center;padding:30px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:0.15em;border:1px dashed rgba(255,255,255,0.07);border-radius:var(--radius)">No players acquired yet.</div>'; return; }
+  const acquiredList = getAllTeamPurchases(t);
+  if (!acquiredList.length) { div.innerHTML += '<div style="text-align:center;padding:30px;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:0.15em;border:1px dashed rgba(255,255,255,0.07);border-radius:var(--radius)">No players acquired yet.</div>'; return; }
   div.insertAdjacentHTML('beforeend', '<div class="dashboard-section-label">Acquired players</div>');
   const grid = document.createElement('div');
   grid.className = 'player-grid-lg';
-  Object.entries(t.purchases).forEach(([catId, pName]) => {
+  acquiredList.forEach(({ cat: catId, name: pName }) => {
     const player = (STATE.playersSnapshot[catId] || []).find(p => p.name === pName);
     const cat = STATE.categories.find(c => c.id === catId);
     if (!player || !cat) return;
@@ -3700,7 +4093,7 @@ function renderDatabase() {
     if (!players.length) { plC.innerHTML = '<div style="grid-column:1/-1;color:var(--muted);font-size:11px;text-align:center;padding:28px;border:1px dashed rgba(255,255,255,0.06);border-radius:var(--radius)">No players yet.</div>'; }
     players.forEach(p => {
       let soldToName = null;
-      STATE.teams.forEach(t => { if (t.purchases?.[cat.id] === p.name) soldToName = t.name; });
+      STATE.teams.forEach(t => { if (teamHasPurchasedPlayer(t, cat.id, p.name)) soldToName = t.name; });
       const key = `${cat.id}:${p.name}`;
       const price = STATE.soldPrices?.[key] || STATE.activeBids?.[key] || p.price || cat.base;
       const isDirect = !!STATE.directSigns?.[key];
@@ -3735,9 +4128,14 @@ function renderDatabase() {
         }
         if (!soldToName) {
           tile.style.cursor = 'pointer';
-          tile.onclick = (e) => { if (e.target.closest('button')) return; startAuctionFromQueue(cat.id, p.name, cat.base, p.image); showSection('sectionLiveAuction'); };
+          const isBadminton = getCurrentSport() === 'badminton';
+          tile.onclick = (e) => {
+            if (e.target.closest('button')) return;
+            if (!isBadminton) startAuctionFromQueue(cat.id, p.name, cat.base, p.image);
+            showSection('sectionLiveAuction');
+          };
           const hA = tile.querySelector('.hover-overlay-anchor');
-          if (hA) hA.insertAdjacentHTML('beforeend', `<div style="position:absolute;inset:0;background:rgba(47,125,246,0.26);opacity:0;display:flex;align-items:center;justify-content:center;transition:opacity 0.25s;z-index:5" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0'"><span style="background:var(--accent);color:white;font-size:11px;font-weight:700;padding:7px 14px;border-radius:100px;font-family:var(--font-display);letter-spacing:0.06em">→ Live Arena</span></div>`);
+          if (hA) hA.insertAdjacentHTML('beforeend', `<div style="position:absolute;inset:0;background:rgba(47,125,246,0.26);opacity:0;display:flex;align-items:center;justify-content:center;transition:opacity 0.25s;z-index:5" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0'"><span style="background:var(--accent);color:white;font-size:11px;font-weight:700;padding:7px 14px;border-radius:100px;font-family:var(--font-display);letter-spacing:0.06em">${isBadminton ? '→ Live Draft' : '→ Live Arena'}</span></div>`);
         }
       }
       plC.appendChild(tile);
@@ -3745,7 +4143,47 @@ function renderDatabase() {
   });
 }
 
+function readCardPositionLimits(card, fallbackLimits = null) {
+  const f = card.querySelector('.t-limit-forward');
+  const m = card.querySelector('.t-limit-midfield');
+  const d = card.querySelector('.t-limit-defense');
+  const g = card.querySelector('.t-limit-gk');
+  if (!f && !m && !d && !g) return fallbackLimits ? sanitizePositionLimits(fallbackLimits) : null;
+  return sanitizePositionLimits({
+    Forward: f ? f.value : fallbackLimits?.Forward,
+    Midfield: m ? m.value : fallbackLimits?.Midfield,
+    Defense: d ? d.value : fallbackLimits?.Defense,
+    'Goal Keeper': g ? g.value : fallbackLimits?.['Goal Keeper']
+  });
+}
+
+window.applyDefaultFootballQuotas = () => {
+  const defaults = {
+    Forward: document.getElementById('defQuotaForward')?.value ?? '',
+    Midfield: document.getElementById('defQuotaMidfield')?.value ?? '',
+    Defense: document.getElementById('defQuotaDefense')?.value ?? '',
+    'Goal Keeper': document.getElementById('defQuotaGK')?.value ?? ''
+  };
+  document.querySelectorAll('#teamsConfigContainer .team-config-card').forEach(card => {
+    const f = card.querySelector('.t-limit-forward');
+    const m = card.querySelector('.t-limit-midfield');
+    const d = card.querySelector('.t-limit-defense');
+    const g = card.querySelector('.t-limit-gk');
+    if (f) f.value = defaults.Forward;
+    if (m) m.value = defaults.Midfield;
+    if (d) d.value = defaults.Defense;
+    if (g) g.value = defaults['Goal Keeper'];
+  });
+  showToast('Applied default Football quotas to team cards. Click Sync Team DB to save.');
+};
+
 function renderTeamConfigTable() {
+  const sport = getCurrentSport();
+  const isFootball = sport === 'football';
+  const isBadminton = sport === 'badminton';
+  document.getElementById('footballDefaultQuotaBar')?.classList.toggle('hidden', !isFootball);
+  document.getElementById('impactConfigBox')?.classList.toggle('hidden', isBadminton);
+
   const cfgImpactEl = document.getElementById('configImpact');
   if (cfgImpactEl && document.activeElement !== cfgImpactEl) {
     const impactVal = Number(STATE.config?.impactAmount) || 0;
@@ -3761,6 +4199,18 @@ function renderTeamConfigTable() {
     const captain = getTeamCaptain(t);
     const safeCapPhoto = sanitizeImageUrl(captain.photo);
     const captainPhotoHtml = safeCapPhoto ? `<img src="${escapeHTML(safeCapPhoto)}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font-size:9px;color:var(--muted);text-align:center">Photo</span>`;
+    const limits = sanitizePositionLimits(t.positionLimits);
+    const quotaVal = (pos) => (limits[pos] === null || limits[pos] === undefined ? '' : String(limits[pos]));
+    const footballQuotaHtml = isFootball ? `<div class="football-quota-box">
+      <label style="margin:0 0 8px">Position Quotas (Blank = Unlimited, 0 = None)</label>
+      <div class="football-quota-grid">
+        <div><label>Forward</label><input class="t-limit-forward" type="number" min="0" value="${escapeHTML(quotaVal('Forward'))}" placeholder="∞"></div>
+        <div><label>Midfield</label><input class="t-limit-midfield" type="number" min="0" value="${escapeHTML(quotaVal('Midfield'))}" placeholder="∞"></div>
+        <div><label>Defense</label><input class="t-limit-defense" type="number" min="0" value="${escapeHTML(quotaVal('Defense'))}" placeholder="∞"></div>
+        <div><label>Goal Keeper</label><input class="t-limit-gk" type="number" min="0" value="${escapeHTML(quotaVal('Goal Keeper'))}" placeholder="∞"></div>
+      </div>
+    </div>` : '';
+    const rtmBtnHtml = isBadminton ? '' : `<button class="ghost small word-break rtm-tag-btn" style="width:100%;margin-top:12px;color:var(--rtm);border-color:rgba(236,72,153,0.3);font-size:11px;padding:8px">📥 Tag Previous Players (RTM)</button>`;
     tile.innerHTML = `<div style="position:absolute;top:10px;right:10px;display:flex;gap:5px">
       <button class="ghost small btn-reset-team" title="Reset" style="color:var(--amber);border-color:rgba(245,158,11,0.2);padding:3px 7px;font-size:11px">↺</button>
       <button class="ghost small" onclick="this.closest('.team-config-card').remove()" title="Delete" style="color:var(--danger);border-color:rgba(239,68,68,0.2);padding:3px 7px;font-size:11px">×</button>
@@ -3781,9 +4231,11 @@ function renderTeamConfigTable() {
         <input class="t-captain-name" value="${escapeHTML(captain.name)}" placeholder="Captain name" style="margin:0;padding:8px 11px;font-size:13px">
       </div>
     </div>
-    <button class="ghost small word-break rtm-tag-btn" style="width:100%;margin-top:12px;color:var(--rtm);border-color:rgba(236,72,153,0.3);font-size:11px;padding:8px">📥 Tag Previous Players (RTM)</button>`;
+    ${footballQuotaHtml}
+    ${rtmBtnHtml}`;
     tile.querySelector('.btn-reset-team').onclick = () => resetTeam(t.id);
-    tile.querySelector('.rtm-tag-btn').onclick = () => openImportPlayersModal(t.id);
+    const rtmTagBtn = tile.querySelector('.rtm-tag-btn');
+    if (rtmTagBtn) rtmTagBtn.onclick = () => openImportPlayersModal(t.id);
     container.appendChild(tile);
     const logoDrop = tile.querySelector('.logo-drop-zone');
     setupFileUpload(logoDrop, (file) => uploadFile(file).then(url => {
@@ -3867,7 +4319,7 @@ function getRTMTaggedPlayersForTeam(teamId) {
   Object.entries(STATE.previousOwners || {}).forEach(([ownerKey, ownerTeamId]) => {
     if (ownerTeamId !== teamId) return;
     const { catId, name } = parsePreviousOwnerKey(ownerKey);
-    const alreadyPurchased = STATE.teams.some(t => t.purchases?.[catId] === name);
+    const alreadyPurchased = STATE.teams.some(t => teamHasPurchasedPlayer(t, catId, name));
     if (alreadyPurchased) return;
     const player = (STATE.playersSnapshot[catId] || []).find(p => p.name === name);
     const cat = STATE.categories.find(c => c.id === catId);
@@ -3950,7 +4402,7 @@ function renderImportPlayerList() {
   if (importActiveCatFilter) players = players.filter(p => p.catId === importActiveCatFilter);
   if (search) players = players.filter(p => p.name.toLowerCase().includes(search));
   
-  if (targetTeam?.purchases) { players = players.filter(p => targetTeam.purchases[p.catId] !== p.name); }
+  if (targetTeam) { players = players.filter(p => !teamHasPurchasedPlayer(targetTeam, p.catId, p.name)); }
 
   list.innerHTML = '';
   if (!players.length) {
@@ -4060,18 +4512,23 @@ window.addTeamInputRow = () => {
   document.querySelectorAll('#teamsConfigContainer .team-config-card').forEach(r => {
     const imgEl = r.querySelector('.logo-drop-zone img');
     const captainImgEl = r.querySelector('.captain-photo-drop img');
-    current.push({
-      id: r.querySelector('.t-id').value.trim(),
+    const id = r.querySelector('.t-id').value.trim();
+    const existing = STATE.teams.find(t => t.id === id);
+    const positionLimits = readCardPositionLimits(r, existing?.positionLimits);
+    const teamObj = {
+      id,
       name: r.querySelector('.t-name').value.trim(),
       password: r.querySelector('.t-pass').value.trim(),
       purse: Number(r.querySelector('.t-purse').value),
       logo: imgEl ? imgEl.src : null,
       captainName: r.querySelector('.t-captain-name')?.value.trim() || '',
       captainPhoto: captainImgEl ? captainImgEl.src : null
-    });
+    };
+    if (positionLimits) teamObj.positionLimits = positionLimits;
+    current.push(teamObj);
   });
   STATE.teams = current;
-  STATE.teams.push({ id: '', name: '', password: '', purse: 500, logo: null, captainName: '', captainPhoto: null });
+  STATE.teams.push({ id: '', name: '', password: '', purse: 500, logo: null, captainName: '', captainPhoto: null, positionLimits: {} });
   renderTeamConfigTable();
 };
 
@@ -4208,7 +4665,36 @@ window.confirmRTMAmount = () => {
 window.activateImpact = (c, n) => { if (confirm('Deploy Impact Power? One-time purse boost.')) socket.emit('team:activateImpact', { teamId: CURRENT_USER.teamId, category: c, playerName: n }); };
 
 let editingPlayerPositions = [];
+function renderFootballPositionPicker() {
+  document.querySelectorAll('#footballPositionPicker .football-pos-btn').forEach(btn => {
+    const pos = btn.dataset.fpos;
+    const isActive = editingPlayerPositions.includes(pos);
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  });
+}
+window.toggleFootballPosition = (pos) => {
+  const canonical = FOOTBALL_POSITIONS.find(fp => fp.toLowerCase() === String(pos || '').trim().toLowerCase());
+  if (!canonical) return;
+  if (editingPlayerPositions.includes(canonical)) {
+    editingPlayerPositions = editingPlayerPositions.filter(p => p !== canonical);
+  } else {
+    editingPlayerPositions = [...editingPlayerPositions, canonical];
+  }
+  renderFootballPositionPicker();
+};
 function renderPlayerEditPositions() {
+  const sport = getCurrentSport();
+  const isFootball = sport === 'football';
+  document.getElementById('writtenPositionPicker')?.classList.toggle('hidden', isFootball);
+  document.getElementById('footballPositionPicker')?.classList.toggle('hidden', !isFootball);
+  const wLabel = document.getElementById('writtenPositionLabel');
+  if (wLabel) wLabel.textContent = sport === 'badminton' ? 'Play Style / Notes (Optional)' : 'Positions (Optional — add multiple)';
+  if (isFootball) {
+    editingPlayerPositions = normalizeFootballPositions(editingPlayerPositions);
+    renderFootballPositionPicker();
+    return;
+  }
   const list = document.getElementById('playerEditPositionsList');
   if (!list) return;
   if (!editingPlayerPositions.length) {
@@ -4231,6 +4717,7 @@ function renderPlayerEditPositions() {
   });
 }
 window.addPlayerPositionFromInput = () => {
+  if (getCurrentSport() === 'football') return;
   const input = document.getElementById('playerEditPositionInput');
   if (!input) return;
   const raw = input.value.trim();
@@ -4253,6 +4740,7 @@ document.getElementById('playerEditPositionInput')?.addEventListener('keydown', 
 
 window.openPlayerEdit = (catId, playerName = null) => {
   const modal = document.getElementById('playerEditOverlay');
+  const sport = getCurrentSport();
   document.getElementById('playerEditCat').value = catId;
   document.getElementById('playerEditOldName').value = playerName || '';
   document.getElementById('playerEditTitle').textContent = playerName ? 'Edit Player' : 'Add Player';
@@ -4264,7 +4752,8 @@ window.openPlayerEdit = (catId, playerName = null) => {
   if (playerName) {
     const player = (STATE.playersSnapshot[catId] || []).find(p => p.name === playerName);
     nameInput.value = player ? player.name : '';
-    editingPlayerPositions = normalizePlayerPositions(player?.positions || player?.position || []);
+    const rawPos = player?.positions || player?.position || [];
+    editingPlayerPositions = sport === 'football' ? normalizeFootballPositions(rawPos) : normalizePlayerPositions(rawPos);
     if (player?.image) { img.src = player.image; img.classList.remove('hidden'); imgTxt.classList.add('hidden'); }
     else { img.src = ''; img.classList.add('hidden'); imgTxt.classList.remove('hidden'); }
   } else {
@@ -4278,7 +4767,8 @@ window.openPlayerEdit = (catId, playerName = null) => {
 };
 window.closePlayerEdit = () => document.getElementById('playerEditOverlay').classList.add('hidden');
 window.savePlayerEdit = () => {
-  addPlayerPositionFromInput();
+  const sport = getCurrentSport();
+  if (sport !== 'football') addPlayerPositionFromInput();
   const catId = document.getElementById('playerEditCat').value;
   const oldName = document.getElementById('playerEditOldName').value;
   const newName = document.getElementById('playerEditName').value.trim();
@@ -4287,7 +4777,7 @@ window.savePlayerEdit = () => {
   if (!newName) return showToast('Player name required');
   let players = [...(STATE.playersSnapshot[catId] || [])];
   const config = STATE.categories.find(c => c.id === catId) || { base: 0 };
-  const positions = [...editingPlayerPositions];
+  const positions = sport === 'football' ? normalizeFootballPositions(editingPlayerPositions) : [...editingPlayerPositions];
   if (oldName) {
     const idx = players.findIndex(p => p.name === oldName);
     if (idx !== -1) {
@@ -4312,7 +4802,8 @@ document.getElementById('btnAddCat').onclick = () => {
   const id = document.getElementById('newCatId').value.trim().toUpperCase();
   const base = Number(document.getElementById('newCatBase').value) || 0;
   const inc = Number(document.getElementById('newCatInc').value) || 0;
-  if (id && base > 0 && inc > 0) {
+  const validNums = getCurrentSport() === 'badminton' ? (base >= 0 && inc >= 0) : (base > 0 && inc > 0);
+  if (id && validNums) {
     STATE.categories.push({ id, base, increment: inc });
     socket.emit('admin:updateConfig', { categories: STATE.categories });
     ['newCatId','newCatBase','newCatInc'].forEach(x => document.getElementById(x).value = '');
@@ -4355,15 +4846,21 @@ document.getElementById('btnSaveTeams').onclick = () => {
   document.querySelectorAll('#teamsConfigContainer .team-config-card').forEach(r => {
     const id = r.querySelector('.t-id').value.trim();
     const name = r.querySelector('.t-name').value.trim();
-    if (id && name) teams.push({
-      id,
-      name,
-      password: r.querySelector('.t-pass').value.trim(),
-      purse: Number(r.querySelector('.t-purse').value),
-      logo: r.querySelector('.logo-drop-zone img')?.src || null,
-      captainName: r.querySelector('.t-captain-name')?.value.trim() || '',
-      captainPhoto: r.querySelector('.captain-photo-drop img')?.src || null
-    });
+    if (id && name) {
+      const existing = STATE.teams.find(t => t.id === id);
+      const positionLimits = readCardPositionLimits(r, existing?.positionLimits);
+      const teamPayload = {
+        id,
+        name,
+        password: r.querySelector('.t-pass').value.trim(),
+        purse: Number(r.querySelector('.t-purse').value),
+        logo: r.querySelector('.logo-drop-zone img')?.src || null,
+        captainName: r.querySelector('.t-captain-name')?.value.trim() || '',
+        captainPhoto: r.querySelector('.captain-photo-drop img')?.src || null
+      };
+      if (positionLimits) teamPayload.positionLimits = positionLimits;
+      teams.push(teamPayload);
+    }
   });
   if (!teams.length) return showToast('⚠️ No teams configured');
   socket.emit('admin:updateConfig', { teams }); showToast('Network Synchronization Complete!');
@@ -4455,8 +4952,11 @@ window.triggerRTMPopup = () => {
   rtmSel.innerHTML = '<option value="">— Select RTM franchise —</option>';
   hbSel.innerHTML = '<option value="">— Select high bidder —</option>';
   
+  const sport = getCurrentSport();
   STATE.teams.forEach(t => { 
-      if (STATE.previousOwners?.[key] === t.id && !t.rtmUsed && !t.purchases?.[activePlayer.category]) rtmSel.innerHTML += `<option value="${escapeHTML(t.id)}" selected>${escapeHTML(t.name)} (Purse: ৳${t.purse})</option>`; 
+      const catOk = sport === 'cricket' ? getTeamCategoryPurchases(t, activePlayer.category).length === 0 : true;
+      const posOk = sport === 'football' ? canTeamAddFootballPlayer(t, activePlayer.positions || activePlayer.position).ok : true;
+      if (STATE.previousOwners?.[key] === t.id && !t.rtmUsed && catOk && posOk) rtmSel.innerHTML += `<option value="${escapeHTML(t.id)}" selected>${escapeHTML(t.name)} (Purse: ৳${t.purse})</option>`; 
       hbSel.innerHTML += `<option value="${escapeHTML(t.id)}" ${t.id === highBidderId ? 'selected' : ''}>${escapeHTML(t.name)}</option>`; 
   });
   
@@ -4487,7 +4987,7 @@ const dlCSV = () => {
   STATE.categories.forEach(c => {
     (STATE.playersSnapshot[c.id] || []).forEach(p => {
       let s = 'Unsold', b = '-', sp = c.base, type = '-';
-      const t = STATE.teams.find(x => x.purchases?.[c.id] === p.name);
+      const t = STATE.teams.find(x => teamHasPurchasedPlayer(x, c.id, p.name));
       const key = `${c.id}:${p.name}`;
       if (t) { sp = STATE.soldPrices?.[key] || sp; b = t.name; type = STATE.rtmEvents?.[key] ? 'RTM' : STATE.directSigns?.[key] ? 'Retained' : 'Sold'; s = 'Acquired'; }
       const positions = normalizePlayerPositions(p.positions || p.position || []).join(' / ');
@@ -4947,7 +5447,7 @@ function animateSoldEvent(soldData) {
           position: fixed;
           left: ${center.left + center.width/2}px;
           top: ${center.top + center.height/2}px;
-          color: ${gsap.utils.parseCSSColor(colorVar) || '#66ff63'}";
+          color: ${colorVar || '#66ff63'};
           font-size: ${Math.random() * 16 + 16}px;
           pointer-events: none;
           z-index: 9003;

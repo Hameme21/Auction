@@ -293,8 +293,283 @@ async function stop() {
   await new Promise(r => setTimeout(r, 300));
   assert.equal(await adminPage.locator('#popupPrice').textContent(), '1000');
 
+  // Verify room + players + positions survive a full server restart
+  for (const c of clients) c.disconnect();
+  clients.length = 0;
+  await stop();
+  await start();
+
+  const healthAfterRestart = await (await fetch(url + '/api/health')).json();
+  assert.equal(healthAfterRestart.persistenceReady, true);
+  assert.equal(healthAfterRestart.roomsCount >= 1, true);
+
+  const restoredAdmin = await connect();
+  p = event(restoredAdmin, 'rooms:list');
+  restoredAdmin.emit('rooms:list');
+  const listedRooms = await p;
+  assert.equal(listedRooms.some(r => r.id === roomId && r.name === 'Positions Impact RTM League'), true);
+
+  p = event(restoredAdmin, 'manager:logged_in');
+  restoredAdmin.emit('manager:login', { username: roomId, password: 'admin-pass-2026' });
+  const restoredAuth = await p;
+  assert.deepEqual(restoredAuth.state.playersSnapshot.CAT_BAT[0].positions, ['Striker', 'CAM', 'Center Forward']);
+
+  // Case 6: Football room (UI room creation, 4 fixed positions, per-team position limits, multi-category acquisition)
+  const fbAdminCtx = await browser.newContext();
+  const fbAdminPage = await fbAdminCtx.newPage();
+  fbAdminPage.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await fbAdminPage.goto(url);
+  await fbAdminPage.getByRole('button', { name: '+ Create auction room', exact: true }).click();
+  await fbAdminPage.locator('#createRoomForm .sport-option-btn[data-sport="football"]').click();
+  await fbAdminPage.locator('#roomName').fill('Super Football Cup');
+  await fbAdminPage.locator('#roomAdminPassword').fill('fb-pass-2026');
+  await fbAdminPage.getByRole('button', { name: 'Create room & set up tournament' }).click();
+  await fbAdminPage.waitForSelector('#appContainer:not(.hidden)');
+  assert.equal((await fbAdminPage.locator('#tournamentHeading').textContent()).includes('Football'), true);
+
+  const fbSession = await fbAdminPage.evaluate(() => JSON.parse(localStorage.getItem('auctioncmd.session.v1')));
+  const fbRoomId = fbSession.username;
+  const fbAdmin = await connect();
+  p = event(fbAdmin, 'manager:logged_in');
+  fbAdmin.emit('manager:login', { username: fbRoomId, password: 'fb-pass-2026' });
+  const fbAuth = await p;
+  assert.equal(fbAuth.state.sport, 'football');
+
+  p = event(fbAdmin, 'state:updated');
+  fbAdmin.emit('admin:updateConfig', {
+    teams: [
+      { id: 'ALPH', name: 'Alpha FC', password: 'alpha', purse: 500, captainName: 'Capt A', positionLimits: { Forward: 2, Midfield: 2, Defense: 2, 'Goal Keeper': 1 } },
+      { id: 'BETA', name: 'Beta FC', password: 'beta', purse: 500, captainName: 'Capt B', positionLimits: { Forward: 2, Midfield: 2, Defense: 2, 'Goal Keeper': 2 } }
+    ],
+    categories: [{ id: 'TIER_1', name: 'TIER_1', base: 50, increment: 10 }]
+  });
+  await p;
+
+  // Verify Team Config shows Football quota bar + per-team Goal Keeper limit
+  await fbAdminPage.evaluate(() => showSection('sectionTeamConfig'));
+  await fbAdminPage.waitForFunction(() => !document.getElementById('footballDefaultQuotaBar').classList.contains('hidden'));
+  assert.equal(await fbAdminPage.locator('.team-config-card .t-limit-gk').first().inputValue(), '1');
+
+  // Verify Player Edit opens 4 Football position buttons instead of free-text input
+  await fbAdminPage.evaluate(() => showSection('sectionPlayerDatabase'));
+  await fbAdminPage.evaluate(() => openPlayerEdit('TIER_1'));
+  await fbAdminPage.waitForFunction(() => !document.getElementById('footballPositionPicker').classList.contains('hidden'));
+  assert.equal(await fbAdminPage.locator('#writtenPositionPicker').evaluate(el => el.classList.contains('hidden')), true);
+  assert.equal(await fbAdminPage.locator('#footballPositionPicker .football-pos-btn').count(), 4);
+  await fbAdminPage.locator('#playerEditName').fill('Alex Multi');
+  await fbAdminPage.locator('#footballPositionPicker .football-pos-btn[data-fpos="Forward"]').click();
+  await fbAdminPage.locator('#footballPositionPicker .football-pos-btn[data-fpos="Midfield"]').click();
+  p = event(fbAdmin, 'state:updated');
+  await fbAdminPage.locator('#playerEditOverlay button.green').click();
+  const fbSnapSave = await p;
+  const savedMulti = fbSnapSave.playersSnapshot.TIER_1.find(x => x.name === 'Alex Multi');
+  assert.deepEqual(savedMulti.positions, ['Forward', 'Midfield']);
+
+  // Add remaining Football players via socket
+  p = event(fbAdmin, 'state:updated');
+  fbAdmin.emit('players:save', {
+    category: 'TIER_1',
+    players: [
+      savedMulti,
+      { name: 'Keeper One', price: 50, positions: ['Goal Keeper'] },
+      { name: 'Keeper Two', price: 50, positions: ['Goal Keeper'] },
+      { name: 'Striker Two', price: 50, positions: ['Forward'] }
+    ]
+  });
+  await p;
+
+  const fbAlphaSock = await connect();
+  p = event(fbAlphaSock, 'auction:enter');
+  fbAlphaSock.emit('team:login', { hostId: fbRoomId, role: 'team', teamId: 'ALPH', password: 'alpha' });
+  await p;
+  const fbBetaSock = await connect();
+  p = event(fbBetaSock, 'auction:enter');
+  fbBetaSock.emit('team:login', { hostId: fbRoomId, role: 'team', teamId: 'BETA', password: 'beta' });
+  await p;
+
+  const fbAlphaCtx = await browser.newContext();
+  const fbAlphaPage = await fbAlphaCtx.newPage();
+  fbAlphaPage.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await fbAlphaPage.goto(url);
+  await fbAlphaPage.getByRole('heading', { name: 'Super Football Cup' }).click();
+  await fbAlphaPage.locator('[data-login-role="team"]').click();
+  await fbAlphaPage.locator('#participantConnectBtn').click();
+  await fbAlphaPage.locator('#loginTeamId').selectOption('ALPH');
+  await fbAlphaPage.locator('#loginPass').fill('alpha');
+  await fbAlphaPage.getByRole('button', { name: 'Enter auction room' }).click();
+  await fbAlphaPage.waitForSelector('#appContainer:not(.hidden)');
+  await fbAlphaPage.evaluate(() => showSection('sectionLiveAuction'));
+
+  // Sell Keeper One to Alpha FC (Goal Keeper limit = 1)
+  p = event(fbAdmin, 'popup:open');
+  fbAdmin.emit('admin:select_player', { category: 'TIER_1', name: 'Keeper One', base: 50, currentPrice: 50 });
+  await p;
+  fbAdmin.emit('admin:start_bidding');
+  p = event(fbAdmin, 'player:bid');
+  fbAlphaSock.emit('player:bid', { category: 'TIER_1', name: 'Keeper One', price: 50, teamId: 'ALPH' });
+  await p;
+  p = event(fbAdmin, 'player:sold');
+  fbAdmin.emit('player:sold', { category: 'TIER_1', name: 'Keeper One', price: 50, teamId: 'ALPH' });
+  await p;
+
+  // Now put Keeper Two up: Alpha FC must be blocked from bidding (Goal Keeper 1/1), Beta FC allowed!
+  p = event(fbAdmin, 'popup:open');
+  fbAdmin.emit('admin:select_player', { category: 'TIER_1', name: 'Keeper Two', base: 50, currentPrice: 50 });
+  await p;
+  fbAdmin.emit('admin:start_bidding');
+  await fbAlphaPage.waitForFunction(() => document.getElementById('popupName').textContent === 'Keeper Two' && document.getElementById('btnTeamBid').disabled === true);
+  p = event(fbAlphaSock, 'admin:toast');
+  fbAlphaSock.emit('player:bid', { category: 'TIER_1', name: 'Keeper Two', price: 50, teamId: 'ALPH' });
+  const gkToast = await p;
+  assert.equal(gkToast.msg.includes('Goal Keeper'), true);
+
+  p = event(fbAdmin, 'player:bid');
+  fbBetaSock.emit('player:bid', { category: 'TIER_1', name: 'Keeper Two', price: 50, teamId: 'BETA' });
+  await p;
+  p = event(fbAdmin, 'player:sold');
+  fbAdmin.emit('player:sold', { category: 'TIER_1', name: 'Keeper Two', price: 50, teamId: 'BETA' });
+  await p;
+
+  // Multi-player per tier category + multi-position Alex Multi & Striker Two both acquired by Alpha FC
+  fbAdmin.emit('admin:select_player', { category: 'TIER_1', name: 'Alex Multi', base: 50, currentPrice: 50 });
+  await event(fbAdmin, 'popup:open');
+  p = event(fbAdmin, 'player:sold');
+  fbAdmin.emit('player:sold', { category: 'TIER_1', name: 'Alex Multi', price: 50, teamId: 'ALPH' });
+  await p;
+
+  fbAdmin.emit('admin:select_player', { category: 'TIER_1', name: 'Striker Two', base: 50, currentPrice: 50 });
+  await event(fbAdmin, 'popup:open');
+  p = event(fbAdmin, 'player:sold');
+  fbAdmin.emit('player:sold', { category: 'TIER_1', name: 'Striker Two', price: 50, teamId: 'ALPH' });
+  const soldMultiTier = await p;
+  const alphaUpdated = soldMultiTier.teams.find(t => t.id === 'ALPH');
+  assert.deepEqual(alphaUpdated.purchases.TIER_1, ['Keeper One', 'Alex Multi', 'Striker Two']);
+
+  // Case 7: Badminton room (UI room creation, Team Lottery + 1st-to-last Captain Picks + Turn Enforcement + Persistence)
+  const bmAdminCtx = await browser.newContext();
+  const bmAdminPage = await bmAdminCtx.newPage();
+  bmAdminPage.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await bmAdminPage.goto(url);
+  await bmAdminPage.getByRole('button', { name: '+ Create auction room', exact: true }).click();
+  await bmAdminPage.locator('#createRoomForm .sport-option-btn[data-sport="badminton"]').click();
+  await bmAdminPage.locator('#roomName').fill('Smash Open');
+  await bmAdminPage.locator('#roomAdminPassword').fill('bm-pass-2026');
+  await bmAdminPage.getByRole('button', { name: 'Create room & set up tournament' }).click();
+  await bmAdminPage.waitForSelector('#appContainer:not(.hidden)');
+  assert.equal((await bmAdminPage.locator('#tournamentHeading').textContent()).includes('Badminton'), true);
+
+  const bmSession = await bmAdminPage.evaluate(() => JSON.parse(localStorage.getItem('auctioncmd.session.v1')));
+  const bmRoomId = bmSession.username;
+  const bmAdmin = await connect();
+  p = event(bmAdmin, 'manager:logged_in');
+  bmAdmin.emit('manager:login', { username: bmRoomId, password: 'bm-pass-2026' });
+  const bmAuth = await p;
+  assert.equal(bmAuth.state.sport, 'badminton');
+
+  p = event(bmAdmin, 'state:updated');
+  bmAdmin.emit('admin:updateConfig', {
+    teams: [
+      { id: 'SK', name: 'Shuttle Kings', password: 'sk', purse: 0, captainName: 'Rafi' },
+      { id: 'SQ', name: 'Smash Queens', password: 'sq', purse: 0, captainName: 'Nadia' }
+    ],
+    categories: [{ id: 'OPEN', name: 'OPEN', base: 0, increment: 0 }]
+  });
+  await p;
+
+  p = event(bmAdmin, 'state:updated');
+  bmAdmin.emit('players:save', {
+    category: 'OPEN',
+    players: [
+      { name: 'Shuttle Ace', price: 0, positions: ['Singles'] },
+      { name: 'Net Ninja', price: 0, positions: ['Doubles'] },
+      { name: 'Drop Master', price: 0, positions: ['Mixed'] }
+    ]
+  });
+  await p;
+
+  await bmAdminPage.evaluate(() => showSection('sectionLiveAuction'));
+  await bmAdminPage.waitForFunction(() => !document.getElementById('badmintonDraftPanel').classList.contains('hidden'));
+  assert.equal((await bmAdminPage.locator('#badmintonDraftPanel').textContent()).includes('Awaiting Team Lottery'), true);
+
+  // Admin runs Team Lottery from UI
+  p = event(bmAdmin, 'state:updated');
+  await bmAdminPage.locator('#badmintonDraftPanel button', { hasText: 'Run Team Lottery' }).click();
+  const afterLottery = await p;
+  assert.equal(afterLottery.badmintonDraft.phase, 'picking');
+  assert.equal(afterLottery.badmintonDraft.order.length, 2);
+  const firstId = afterLottery.badmintonDraft.order[0];
+  const secondId = afterLottery.badmintonDraft.order[1];
+  const creds = { SK: 'sk', SQ: 'sq' };
+
+  const bmFirstSock = await connect();
+  await (async () => { const ep = event(bmFirstSock, 'auction:enter'); bmFirstSock.emit('team:login', { hostId: bmRoomId, role: 'team', teamId: firstId, password: creds[firstId] }); await ep; })();
+  const bmSecondSock = await connect();
+  await (async () => { const ep = event(bmSecondSock, 'auction:enter'); bmSecondSock.emit('team:login', { hostId: bmRoomId, role: 'team', teamId: secondId, password: creds[secondId] }); await ep; })();
+
+  // Second team in lottery order cannot pick before 1st team picks
+  p = event(bmSecondSock, 'admin:toast');
+  bmSecondSock.emit('badminton:pick_player', { category: 'OPEN', name: 'Shuttle Ace' });
+  const turnBlock = await p;
+  assert.equal(turnBlock.msg.includes('Wait for your turn'), true);
+
+  // Log first team captain into Playwright page and pick #1 from Live Draft button
+  const bmFirstCtx = await browser.newContext();
+  const bmFirstPage = await bmFirstCtx.newPage();
+  bmFirstPage.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await bmFirstPage.goto(url);
+  await bmFirstPage.getByRole('heading', { name: 'Smash Open' }).click();
+  await bmFirstPage.locator('[data-login-role="team"]').click();
+  await bmFirstPage.locator('#participantConnectBtn').click();
+  await bmFirstPage.locator('#loginTeamId').selectOption(firstId);
+  await bmFirstPage.locator('#loginPass').fill(creds[firstId]);
+  await bmFirstPage.getByRole('button', { name: 'Enter auction room' }).click();
+  await bmFirstPage.waitForSelector('#appContainer:not(.hidden)');
+  await bmFirstPage.evaluate(() => showSection('sectionLiveAuction'));
+  await bmFirstPage.waitForFunction(() => document.querySelectorAll('#badmintonDraftPanel .draft-pick-btn:not(:disabled)').length === 3);
+
+  p = event(bmAdmin, 'badminton:picked');
+  await bmFirstPage.locator('#badmintonDraftPanel .draft-pick-btn').first().click();
+  const pick1 = await p;
+  assert.equal(pick1.teamId, firstId);
+  assert.equal(pick1.pickNumber, 1);
+
+  // Now 2nd captain picks
+  p = event(bmAdmin, 'badminton:picked');
+  bmSecondSock.emit('badminton:pick_player', { category: 'OPEN', name: 'Net Ninja' });
+  const pick2 = await p;
+  assert.equal(pick2.teamId, secondId);
+  assert.equal(pick2.pickNumber, 2);
+
+  // Wraps to Round 2 -> 1st captain picks last player -> draft completes
+  p = event(bmAdmin, 'badminton:picked');
+  bmFirstSock.emit('badminton:pick_player', { category: 'OPEN', name: 'Drop Master' });
+  const pick3 = await p;
+  assert.equal(pick3.teamId, firstId);
+  assert.equal(pick3.phase, 'completed');
+
+  // Verify Football & Badminton rooms persist across server restart
+  for (const c of clients) c.disconnect();
+  clients.length = 0;
+  await stop();
+  await start();
+
+  const verifySock = await connect();
+  p = event(verifySock, 'manager:logged_in');
+  verifySock.emit('manager:login', { username: fbRoomId, password: 'fb-pass-2026' });
+  const fbRestored = await p;
+  assert.equal(fbRestored.state.sport, 'football');
+  assert.equal(fbRestored.state.teams.find(t => t.id === 'ALPH').positionLimits['Goal Keeper'], 1);
+  assert.deepEqual(fbRestored.state.teams.find(t => t.id === 'ALPH').purchases.TIER_1, ['Keeper One', 'Alex Multi', 'Striker Two']);
+
+  p = event(verifySock, 'manager:logged_in');
+  verifySock.emit('manager:login', { username: bmRoomId, password: 'bm-pass-2026' });
+  const bmRestored = await p;
+  assert.equal(bmRestored.state.sport, 'badminton');
+  assert.equal(bmRestored.state.badmintonDraft.phase, 'completed');
+  assert.equal(bmRestored.state.badmintonDraft.picks.length, 3);
+
   assert.deepEqual(pageErrors, []);
-  console.log('PASS: multiple player positions, optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), security headers, XSS escaping, and authorization.');
+  console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;

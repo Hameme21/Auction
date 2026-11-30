@@ -480,6 +480,15 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .chip-purple { background: rgba(47,125,246,0.16); color: var(--accent-2); border: 1px solid rgba(120,183,255,0.25); }
 .chip-emerald { background: rgba(16,185,129,0.1); color: var(--emerald); border: 1px solid rgba(16,185,129,0.2); }
 .chip-pink { background: rgba(236,72,153,0.1); color: var(--rtm); border: 1px solid rgba(236,72,153,0.25); }
+.position-chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; min-height: 24px; }
+.position-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(71,233,255,0.12); color: var(--cyan); border: 1px solid rgba(71,233,255,0.32); }
+.position-chip button { width: 16px; height: 16px; min-height: 16px; padding: 0; border-radius: 50%; border: none; background: rgba(255,255,255,0.14); color: var(--text); font-size: 11px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.position-chip button:hover { background: rgba(239,68,68,0.65); color: white; }
+.player-positions-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.player-position-pill { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; background: rgba(71,233,255,0.12); color: var(--cyan); border: 1px solid rgba(71,233,255,0.28); }
+.live-player-positions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.live-position-pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; background: rgba(6,18,36,0.78); color: var(--cyan); border: 1px solid rgba(71,233,255,0.42); backdrop-filter: blur(8px); box-shadow: 0 4px 12px rgba(0,0,0,0.35); }
+#teamSecondaryActionRow.is-single-action { grid-template-columns: 1fr !important; }
 
 .logo-drop-zone { width: 48px; height: 48px; border-radius: 50%; border: 2px dashed rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; background: rgba(0,0,0,0.3); margin: 0 auto; transition: border-color 0.2s; }
 .logo-drop-zone:hover { border-color: var(--accent); }
@@ -1682,6 +1691,7 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
 
                 <div class="live-photo-name" style="z-index: 10;">
                   <h1 id="popupName" class="word-break" style="font-family:var(--font-display);font-size:clamp(1.8rem,5vw,3.5rem);font-weight:800;line-height:1.05;color:white;text-shadow: 0 4px 16px rgba(0,0,0,0.9), 0 2px 6px rgba(0,0,0,0.8); margin: 0;">Player Name</h1>
+                  <div id="popupPositions" class="live-player-positions hidden"></div>
                 </div>
               </div>
 
@@ -1694,9 +1704,9 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
                 <div class="high-bidder-name word-break" style="font-size:12px; font-weight:700; color:var(--emerald); margin-top:2px;">No Bids Yet</div>
               </div>
               <div id="adminBidControls" class="hidden live-bid-stepper">
-                <button class="bid-step-btn bid-step-down" onclick="adjustBid('dec')" aria-label="Decrease bid">−</button>
+                <button type="button" class="bid-step-btn bid-step-down" onclick="adjustBid('dec')" aria-label="Decrease bid">−</button>
                 <span id="popupPrice" class="hidden">0</span>
-                <button class="bid-step-btn bid-step-up" onclick="adjustBid('inc')" aria-label="Increase bid">+</button>
+                <button type="button" class="bid-step-btn bid-step-up" onclick="adjustBid('inc')" aria-label="Increase bid">+</button>
               </div>
 
               <div id="bidAnnouncement" class="bid-announcement" role="status" aria-live="polite" aria-atomic="true">Waiting for the first bid.</div>
@@ -1708,7 +1718,7 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
             
               <div id="teamActionButtons" class="hidden" style="margin-top:14px; display:flex; flex-direction:column; gap:10px;">
                 <button id="btnTeamBid" class="green" style="width:100%; padding:14px; font-family:var(--font-display); font-size:15px; letter-spacing:0.05em; box-shadow:0 4px 20px rgba(16,185,129,0.3)">BID ৳<span id="teamBidAmount">0</span></button>
-                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div id="teamSecondaryActionRow" class="hidden" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
                   <button id="btnTeamRTM" class="pink hidden" style="padding:12px; font-family:var(--font-display); letter-spacing:0.05em; font-size:12px;">🔁 USE RTM</button>
                   <button id="btnPopupImpact" class="hidden" style="padding:12px; background:linear-gradient(135deg,var(--accent),var(--cyan)); font-family:var(--font-display); letter-spacing:0.05em; font-size:12px; box-shadow:0 4px 20px var(--accent-glow)">⚡ DEPLOY IMPACT</button>
                 </div>
@@ -1763,8 +1773,8 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
             <div style="display:flex;align-items:center;gap:8px;background:rgba(0,0,0,0.3);padding:7px 12px;border-radius:12px;border:1px solid rgba(255,255,255,0.06)">
-              <label style="margin:0;font-size:10px;color:var(--accent-2);white-space:nowrap">Impact Bonus:</label>
-              <input id="configImpact" type="number" placeholder="Amount" style="width:80px;margin:0;padding:6px 10px;font-size:13px">
+              <label for="configImpact" style="margin:0;font-size:10px;color:var(--accent-2);white-space:nowrap">Impact Bonus:</label>
+              <input id="configImpact" type="number" min="0" placeholder="Optional" style="width:92px;margin:0;padding:6px 10px;font-size:13px">
               <button class="ghost small" onclick="saveGlobalConfig()" style="color:var(--accent-2);border-color:rgba(120,183,255,0.28)">Save</button>
             </div>
             <button id="btnSaveTeams" class="green" style="padding:10px 20px;font-family:var(--font-display);letter-spacing:0.04em">Sync Team DB ›</button>
@@ -1790,8 +1800,17 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
         </div>
       </div>
       <div style="text-align:left;margin-bottom:16px">
-        <label>Player Name</label>
+        <label for="playerEditName">Player Name</label>
         <input type="text" id="playerEditName" placeholder="Enter player name…" style="margin-bottom:0">
+      </div>
+      <div style="text-align:left;margin-bottom:16px">
+        <label for="playerEditPositionInput">Positions (Optional — add multiple)</label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="playerEditPositionInput" placeholder="e.g. Striker, Wing, Midfielder…" maxlength="40" style="margin-bottom:0;flex:1">
+          <button type="button" id="btnAddPlayerPosition" onclick="addPlayerPositionFromInput()" class="btn-primary small" style="height:40px;padding:0 14px;flex-shrink:0">+ Add</button>
+        </div>
+        <div id="playerEditPositionsList" class="position-chip-list"></div>
+        <div style="font-size:11px;color:var(--muted);margin-top:6px">Press Enter or click + Add for each position (or separate with commas).</div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px">
         <button onclick="closePlayerEdit()" class="ghost">Cancel</button>
@@ -2084,7 +2103,7 @@ function showToast(msg, type = 'default') {
   const t = document.createElement('div');
   t.className = 'toast' + (type === 'rtm' ? ' rtm' : '');
   if (type === 'rtm') t.style.borderLeftColor = 'var(--rtm)';
-  t.innerHTML = `<span>${type === 'rtm' ? '🔁' : '🔔'}</span><span style="font-size:13px">${msg}</span>`;
+  t.innerHTML = `<span>${type === 'rtm' ? '🔁' : '🔔'}</span><span style="font-size:13px">${escapeHTML(msg)}</span>`;
   document.getElementById('toastContainer').appendChild(t);
   setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.3s'; setTimeout(() => t.remove(), 300); }, 4000);
 }
@@ -2097,6 +2116,35 @@ function hashCode(input) {
 
 function escapeHTML(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function sanitizeImageUrl(url) {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed) || /^\/[^/]/.test(trimmed) || /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+function normalizePlayerPositions(raw) {
+  const items = Array.isArray(raw) ? raw : (typeof raw === 'string' ? [raw] : []);
+  const result = [];
+  const seen = new Set();
+  for (const entry of items) {
+    if (typeof entry !== 'string') continue;
+    for (const part of entry.split(',')) {
+      const cleaned = part.replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!cleaned) continue;
+      const key = cleaned.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(cleaned);
+      if (result.length >= 10) return result;
+    }
+  }
+  return result;
 }
 
 function makeCasinoCodeReels(code) {
@@ -2231,13 +2279,14 @@ function teamAvatarHTML(team, size = 34) {
   const name = team?.name || team?.id || '?';
   const initial = name.trim().charAt(0).toUpperCase() || '?';
   const base = `width:${size}px;height:${size}px;border-radius:50%;flex-shrink:0;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.05);`;
-  if (team?.logo) return `<img src="${team.logo}" alt="" style="${base}object-fit:cover;">`;
-  return `<div style="${base}display:flex;align-items:center;justify-content:center;color:var(--accent-2);font-family:var(--font-display);font-size:${Math.max(10, Math.round(size * 0.34))}px;font-weight:800;">${initial}</div>`;
+  const logoUrl = sanitizeImageUrl(team?.logo);
+  if (logoUrl) return `<img src="${escapeHTML(logoUrl)}" alt="" style="${base}object-fit:cover;">`;
+  return `<div style="${base}display:flex;align-items:center;justify-content:center;color:var(--accent-2);font-family:var(--font-display);font-size:${Math.max(10, Math.round(size * 0.34))}px;font-weight:800;">${escapeHTML(initial)}</div>`;
 }
 
 function teamNameWithLogoHTML(team, size = 28, extra = '') {
   const name = team?.name || team?.id || 'Team';
-  return `<span style="display:inline-flex;align-items:center;gap:8px;min-width:0;${extra}">${teamAvatarHTML(team, size)}<span class="word-break" style="min-width:0;overflow:hidden;text-overflow:ellipsis;">${name}</span></span>`;
+  return `<span style="display:inline-flex;align-items:center;gap:8px;min-width:0;${extra}">${teamAvatarHTML(team, size)}<span class="word-break" style="min-width:0;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(name)}</span></span>`;
 }
 
 function getTeamCaptain(team) {
@@ -2513,14 +2562,35 @@ function closeLocalLivePlayerView() {
   document.querySelector('#popupImgContainer .live-photo-frame')?.classList.remove('photo-glow');
   document.getElementById('liveAuctionMain')?.classList.remove('is-player-active', 'is-revealing-player');
   document.getElementById('auctionIdleState')?.classList.remove('hidden', 'admin-code-active');
+  renderPopupPositions(null);
+  updateTeamPopupActionButtons(null);
   updateLiveIndicator();
+}
+
+function parseNumericPrice(value, fallback = 0) {
+  const num = Number(String(value ?? '').replace(/,/g, '').trim());
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function getCurrentActiveBidPrice() {
+  if (!activePlayer) return 0;
+  const key = `${activePlayer.category}:${activePlayer.name}`;
+  const cat = STATE.categories.find(c => c.id === activePlayer.category);
+  const base = Number(cat?.base ?? activePlayer.base ?? 0) || 0;
+  if (STATE.activeBids && STATE.activeBids[key] !== undefined && STATE.activeBids[key] !== null) {
+    return parseNumericPrice(STATE.activeBids[key], base);
+  }
+  if (activePlayer.currentPrice !== undefined && activePlayer.currentPrice !== null) {
+    return parseNumericPrice(activePlayer.currentPrice, base);
+  }
+  return parseNumericPrice(document.getElementById('popupPrice')?.textContent, base) || base;
 }
 
 function getLiveBidContext() {
   const cat = STATE.categories.find(c => c.id === activePlayer?.category);
   const base = Number(cat?.base) || Number(activePlayer?.base) || 0;
   const inc = Number(cat?.increment) || 0;
-  const currentPrice = Number(document.getElementById('popupPrice')?.textContent) || 0;
+  const currentPrice = getCurrentActiveBidPrice();
   const key = activePlayer ? `${activePlayer.category}:${activePlayer.name}` : '';
   const highBidderId = key && STATE.activeBidders ? STATE.activeBidders[key] : null;
   return { cat, base, inc, currentPrice, highBidderId, nextBid: highBidderId || currentPrice > base ? currentPrice + inc : base };
@@ -2710,6 +2780,12 @@ socket.on('state:updated', s => {
   STATE = s;
   applyRTMTagOverridesToState();
   if (shouldClearActivePlayer) closeLocalLivePlayerView();
+  else if (activePlayer) {
+    const updatedFromSnap = (STATE.playersSnapshot?.[activePlayer.category] || []).find(p => p.name === activePlayer.name);
+    if (updatedFromSnap) activePlayer.positions = normalizePlayerPositions(updatedFromSnap.positions || updatedFromSnap.position);
+    else if (s?.currentActivePlayer?.positions) activePlayer.positions = normalizePlayerPositions(s.currentActivePlayer.positions);
+    renderPopupPositions(activePlayer);
+  }
   renderAll();
 });
 
@@ -2742,6 +2818,7 @@ socket.on('player:bid', pl => {
   const fallback = pl.isAdjustment ? `Admin adjusted the bid to \u09f3${pl.price}` : `${team ? team.name : 'Admin'} bid \u09f3${pl.price}`;
   const bid = { ...pl, bidText: pl.bidText || pl.adjustmentText || fallback };
   if (activePlayer?.name === pl.name && activePlayer.category === pl.category) {
+    activePlayer.currentPrice = pl.price;
     activePlayer.lastBidEvent = bid;
     updatePopupPrice(pl.price, bidderId);
     showBidAnnouncement(bid);
@@ -2769,10 +2846,90 @@ socket.on('timer:sync', data => {
   updateTimerUI();
   if (activePlayer) {
     const key = `${activePlayer.category}:${activePlayer.name}`;
-    updatePopupPrice(document.getElementById('popupPrice')?.textContent || activePlayer.base || 0, STATE.activeBidders ? STATE.activeBidders[key] : null);
+    updatePopupPrice(getCurrentActiveBidPrice(), STATE.activeBidders ? STATE.activeBidders[key] : null);
   }
   if (auctionTimeRemaining <= 0) handleTimerExpiry();
 });
+
+function renderPopupPositions(player) {
+  const el = document.getElementById('popupPositions');
+  if (!el) return;
+  const positions = normalizePlayerPositions(player?.positions || player?.position || []);
+  if (!positions.length) {
+    el.innerHTML = '';
+    el.classList.add('hidden');
+    return;
+  }
+  el.innerHTML = positions.map(pos => `<span class="live-position-pill">${escapeHTML(pos)}</span>`).join('');
+  el.classList.remove('hidden');
+}
+
+function updateTeamPopupActionButtons(player = activePlayer) {
+  if (CURRENT_USER.role !== 'team') return;
+  const row = document.getElementById('teamSecondaryActionRow');
+  const impactBtn = document.getElementById('btnPopupImpact');
+  const rtmBtn = document.getElementById('btnTeamRTM');
+  const myTeam = STATE.teams.find(t => t.id === CURRENT_USER.teamId);
+
+  if (!player || !myTeam) {
+    if (impactBtn) impactBtn.classList.add('hidden');
+    if (rtmBtn) rtmBtn.classList.add('hidden');
+    if (row) {
+      row.classList.add('hidden');
+      row.classList.remove('is-single-action');
+    }
+    return;
+  }
+
+  const key = `${player.category}:${player.name}`;
+  const impactAmount = Number(STATE.config?.impactAmount) || 0;
+  const hasImpactBonus = impactAmount > 0;
+  const impactLockedByRTM = hasTeamRTMLockedImpact(CURRENT_USER.teamId, player);
+
+  if (impactBtn) {
+    if (hasImpactBonus) {
+      impactBtn.classList.remove('hidden');
+      impactBtn.disabled = myTeam.impactUsed || impactLockedByRTM;
+      impactBtn.style.opacity = (myTeam.impactUsed || impactLockedByRTM) ? '0.35' : '1';
+      impactBtn.style.filter = (myTeam.impactUsed || impactLockedByRTM) ? 'grayscale(1)' : 'none';
+      impactBtn.innerHTML = impactLockedByRTM ? '⚡ IMPACT LOCKED' : myTeam.impactUsed ? '⚡ IMPACT USED' : '⚡ DEPLOY IMPACT';
+      impactBtn.onclick = () => impactLockedByRTM ? showToast('Impact purse is locked because you clicked RTM for this player', 'rtm') : myTeam.impactUsed ? showToast('Impact purse already used') : activateImpact(player.category, player.name);
+    } else {
+      impactBtn.classList.add('hidden');
+      impactBtn.disabled = false;
+      impactBtn.style.opacity = '';
+      impactBtn.style.filter = '';
+      impactBtn.innerHTML = '⚡ DEPLOY IMPACT';
+      impactBtn.onclick = null;
+    }
+  }
+
+  const taggedToMe = STATE.previousOwners?.[key] === CURRENT_USER.teamId;
+  const rtmEligible = isTeamRTMEligibleForPlayer(myTeam, player);
+  const showRTM = !!taggedToMe;
+
+  if (rtmBtn) {
+    if (showRTM) {
+      rtmBtn.classList.remove('hidden');
+      rtmBtn.disabled = !rtmEligible;
+      rtmBtn.style.opacity = rtmEligible ? '1' : '0.35';
+      rtmBtn.style.filter = rtmEligible ? 'none' : 'grayscale(1)';
+      rtmBtn.innerHTML = myTeam.rtmUsed ? '🔁 RTM USED' : myTeam.purchases?.[player.category] ? '🔁 RTM LOCKED' : '🔁 USE RTM';
+    } else {
+      rtmBtn.classList.add('hidden');
+      rtmBtn.disabled = true;
+      rtmBtn.style.opacity = '';
+      rtmBtn.style.filter = '';
+      rtmBtn.innerHTML = '🔁 USE RTM';
+    }
+  }
+
+  if (row) {
+    const visibleCount = (hasImpactBonus ? 1 : 0) + (showRTM ? 1 : 0);
+    row.classList.toggle('hidden', visibleCount === 0);
+    row.classList.toggle('is-single-action', visibleCount === 1);
+  }
+}
 
 socket.on('popup:open', player => {
   STATE.biddingActive = !!player.biddingActive;
@@ -2802,7 +2959,7 @@ socket.on('popup:open', player => {
   const playerLoader = document.getElementById('livePlayerLoader');
   const body = document.getElementById('livePlayerBody');
   const revealToken = ++liveRevealToken;
-  const imageUrl = player.image || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=800&auto=format&fit=crop';
+  const imageUrl = sanitizeImageUrl(player.image) || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=800&auto=format&fit=crop';
   let revealCodeEl = document.getElementById('liveRevealCode');
   resetLiveRevealUI(reveal, revealCodeEl);
   revealCodeEl = document.getElementById('liveRevealCode');
@@ -2814,6 +2971,7 @@ socket.on('popup:open', player => {
   body.style.animation = '';
   document.getElementById('popupName').textContent = player.name;
   document.getElementById('popupCat').textContent = player.category;
+  renderPopupPositions(player);
   document.getElementById('popupImg').src = imageUrl;
   const imageReady = preloadImage(imageUrl);
   if (isQueuedReveal) {
@@ -2840,43 +2998,14 @@ socket.on('popup:open', player => {
   const key = `${player.category}:${player.name}`;
   const currentBid = STATE.activeBids ? STATE.activeBids[key] : null;
   const highBidder = STATE.activeBidders ? STATE.activeBidders[key] : null;
+  const initialPrice = currentBid ?? player.currentPrice ?? player.base ?? 0;
+  if (!STATE.activeBids) STATE.activeBids = {};
+  if (STATE.activeBids[key] === undefined || STATE.activeBids[key] === null) STATE.activeBids[key] = parseNumericPrice(initialPrice, 0);
   
-  updatePopupPrice(currentBid || player.base || 0, highBidder);
+  updatePopupPrice(initialPrice, highBidder);
   updateLiveIndicator();
   resetAndStartTimer();
-
-  if (CURRENT_USER.role === 'team') {
-    const myTeam = STATE.teams.find(t => t.id === CURRENT_USER.teamId);
-    const rtmEligible = isTeamRTMEligibleForPlayer(myTeam, player);
-    const impactLockedByRTM = hasTeamRTMLockedImpact(CURRENT_USER.teamId, player);
-    
-    const impactBtn = document.getElementById('btnPopupImpact');
-    if (myTeam && impactBtn) {
-        impactBtn.classList.remove('hidden');
-        impactBtn.disabled = myTeam.impactUsed || impactLockedByRTM;
-        impactBtn.style.opacity = (myTeam.impactUsed || impactLockedByRTM) ? '0.35' : '1';
-        impactBtn.style.filter = (myTeam.impactUsed || impactLockedByRTM) ? 'grayscale(1)' : 'none';
-        impactBtn.innerHTML = impactLockedByRTM ? '⚡ IMPACT LOCKED' : myTeam.impactUsed ? '⚡ IMPACT USED' : '⚡ DEPLOY IMPACT';
-        impactBtn.onclick = () => impactLockedByRTM ? showToast('Impact purse is locked because you clicked RTM for this player', 'rtm') : myTeam.impactUsed ? showToast('Impact purse already used') : activateImpact(player.category, player.name);
-    }
-    else if (impactBtn) {
-        impactBtn.classList.add('hidden');
-        impactBtn.disabled = false;
-        impactBtn.style.opacity = '';
-        impactBtn.style.filter = '';
-        impactBtn.innerHTML = '⚡ DEPLOY IMPACT';
-    }
-
-    const rtmBtn = document.getElementById('btnTeamRTM');
-    if (rtmBtn) {
-        rtmBtn.classList.remove('hidden');
-        rtmBtn.disabled = !rtmEligible;
-        rtmBtn.style.opacity = rtmEligible ? '1' : '0.35';
-        rtmBtn.style.filter = rtmEligible ? 'none' : 'grayscale(1)';
-        const taggedToMe = STATE.previousOwners?.[key] === CURRENT_USER.teamId;
-        rtmBtn.innerHTML = myTeam?.rtmUsed ? '🔁 RTM USED' : myTeam?.purchases?.[player.category] ? '🔁 RTM LOCKED' : taggedToMe ? '🔁 USE RTM' : '🔁 NOT TAGGED';
-    }
-  }
+  updateTeamPopupActionButtons(player);
 });
 
 socket.on('popup:close', () => {
@@ -2884,7 +3013,14 @@ socket.on('popup:close', () => {
   renderScoreboards();
   if (CURRENT_USER.role === 'admin') renderLiveAdminQueue();
 });
-socket.on('popup:update_image', data => document.getElementById('popupImg').src = data.imageUrl);
+socket.on('popup:update_image', data => {
+  const safeImg = sanitizeImageUrl(data?.imageUrl);
+  if (safeImg) document.getElementById('popupImg').src = safeImg;
+  if (data && Array.isArray(data.positions) && activePlayer) {
+    activePlayer.positions = normalizePlayerPositions(data.positions);
+    renderPopupPositions(activePlayer);
+  }
+});
 
 socket.on('player:sold', data => {
   const { category, name, price, teamId, isDirect, isRTM } = data.payload;
@@ -2931,19 +3067,19 @@ socket.on('player:sold', data => {
   }, 3500);
   
   const label = isRTM ? 'RTM' : (isDirect ? 'RETAINED' : 'SOLD');
-  log(`<span style="font-weight:700;color:white">${label}</span>: ${name} → <span style="color:var(--accent-2);font-weight:700">${t ? t.name : teamId}</span> ৳${price}`);
+  log(`<span style="font-weight:700;color:white">${label}</span>: ${escapeHTML(name)} → <span style="color:var(--accent-2);font-weight:700">${escapeHTML(t ? t.name : teamId)}</span> ৳${price}`);
 });
 
 socket.on('bidding:started', () => {
     if (!activePlayer) return;
     STATE.biddingActive = true;
-    updatePopupPrice(document.getElementById('popupPrice').textContent, STATE.activeBidders ? STATE.activeBidders[`${activePlayer.category}:${activePlayer.name}`] : null);
+    updatePopupPrice(getCurrentActiveBidPrice(), STATE.activeBidders ? STATE.activeBidders[`${activePlayer.category}:${activePlayer.name}`] : null);
     showToast('▶ Bidding has started!');
 });
 
 socket.on('player:unsold', (data) => {
     showToast(`❌ ${data.name} went UNSOLD`);
-    log(`<span style="color:var(--danger);font-weight:700">UNSOLD</span>: ${data.name}`);
+    log(`<span style="color:var(--danger);font-weight:700">UNSOLD</span>: ${escapeHTML(data.name)}`);
     
     if (CURRENT_USER.role === 'admin') renderLiveAdminQueue();
 });
@@ -2965,19 +3101,22 @@ socket.on('rtm:prompt', (rtmState) => {
     
     title.textContent = `Match at ৳${rtmState.newPrice}?`;
     
+    const safeRtmName = escapeHTML(rtmTeam?.name || 'RTM Team');
+    const safeHighName = escapeHTML(highBidTeam?.name || 'the high bidder');
+    const safePrice = escapeHTML(rtmState.newPrice);
     if (isHighBidder) {
-        msg.innerHTML = `<strong>${rtmTeam?.name || 'RTM Team'}</strong> has invoked their Right to Match. The bid has increased to <strong>৳${rtmState.newPrice}</strong>.<br><br>Do you want to match this new price and acquire the player?`;
+        msg.innerHTML = `<strong>${safeRtmName}</strong> has invoked their Right to Match. The bid has increased to <strong>৳${safePrice}</strong>.<br><br>Do you want to match this new price and acquire the player?`;
         controls.classList.remove('hidden');
     } else if (CURRENT_USER.role === 'admin') {
         if (!highBidTeam) {
-             msg.innerHTML = `<strong>${rtmTeam?.name}</strong> invoked RTM. Since they were the only bidder, they win it instantly at ৳${rtmState.newPrice}.`;
+             msg.innerHTML = `<strong>${safeRtmName}</strong> invoked RTM. Since they were the only bidder, they win it instantly at ৳${safePrice}.`;
              controls.classList.add('hidden');
         } else {
-             msg.innerHTML = `<strong>${rtmTeam?.name}</strong> invoked RTM. Waiting for <strong>${highBidTeam?.name}</strong> to accept ৳${rtmState.newPrice}.<br><br>As Admin, you can force the decision:`;
+             msg.innerHTML = `<strong>${safeRtmName}</strong> invoked RTM. Waiting for <strong>${safeHighName}</strong> to accept ৳${safePrice}.<br><br>As Admin, you can force the decision:`;
              controls.classList.remove('hidden');
         }
     } else {
-        msg.innerHTML = `<strong>${rtmTeam?.name}</strong> has invoked their Right to Match. Waiting for <strong>${highBidTeam?.name || 'the high bidder'}</strong> to respond...`;
+        msg.innerHTML = `<strong>${safeRtmName}</strong> has invoked their Right to Match. Waiting for <strong>${safeHighName}</strong> to respond...`;
         controls.classList.add('hidden');
     }
 });
@@ -3156,7 +3295,7 @@ function renderAdminTeamsSummary() {
         const topRows = details.purchases
             .sort((a, b) => b.price - a.price)
             .slice(0, 3)
-            .map(p => `<div class="line"><span class="word-break">${p.name}</span><span class="price">${p.price ? formatAuctionCr(p.price) : '--'}</span></div>`);
+            .map(p => `<div class="line"><span class="word-break">${escapeHTML(p.name)}</span><span class="price">${p.price ? formatAuctionCr(p.price) : '--'}</span></div>`);
         while (topRows.length < 3) topRows.push('<div class="line"><span>Pending...</span><span class="price">--</span></div>');
 
         container.innerHTML += `
@@ -3168,7 +3307,7 @@ function renderAdminTeamsSummary() {
               </div>
               <div class="team-budget-ring"><span>${details.remainingPct}%</span></div>
             </div>
-            <h3 class="word-break">${t.name}</h3>
+            <h3 class="word-break">${escapeHTML(t.name)}</h3>
             <div class="team-money-row">
               <span>Spent: ${formatAuctionCr(details.spent)}</span>
               <strong class="${isCritical ? 'critical' : ''}">Left: ${formatAuctionCr(details.purse)}</strong>
@@ -3199,7 +3338,7 @@ function renderAdminTeamsSummary() {
           <div class="stat-bar"><span style="width:${Math.min(100, Math.round(totalSpent))}%"></span></div>
           <div style="margin-top:28px;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:0.12em">Highest Bid Today</div>
           <div class="stat-highlight">${highest.price ? formatAuctionCr(highest.price) : '--'}</div>
-          <div class="word-break" style="font-size:12px;color:#d7deeb">${highest.name}${highest.team !== '--' ? ` (${highest.team})` : ''}</div>
+          <div class="word-break" style="font-size:12px;color:#d7deeb">${escapeHTML(highest.name)}${highest.team !== '--' ? ` (${escapeHTML(highest.team)})` : ''}</div>
         `;
     }
 }
@@ -3229,7 +3368,9 @@ function renderAll() {
   
   if (activePlayer) { 
       const key = `${activePlayer.category}:${activePlayer.name}`; 
-      updatePopupPrice(STATE.activeBids[key] || activePlayer.base, STATE.activeBidders ? STATE.activeBidders[key] : null); 
+      renderPopupPositions(activePlayer);
+      updatePopupPrice(STATE.activeBids[key] || activePlayer.base, STATE.activeBidders ? STATE.activeBidders[key] : null);
+      updateTeamPopupActionButtons(activePlayer);
   }
   updateLiveIndicator();
 }
@@ -3361,11 +3502,11 @@ function renderScoreboards() {
     c.style.alignContent = 'start'; // Prevents vertical stretching
 
     STATE.teams.forEach(t => {
-      c.innerHTML += `<div data-team-id="${t.id}" class="score-tile" style="display:flex;align-items:center;text-align:left;gap:12px;padding:10px 12px;">
+      c.innerHTML += `<div data-team-id="${escapeHTML(t.id)}" class="score-tile" style="display:flex;align-items:center;text-align:left;gap:12px;padding:10px 12px;">
         ${teamAvatarHTML(t, 34)}
         ${captainPillHTML(t, 'compact')}
         <div style="flex:1;min-width:0;">
-          <div style="font-family:var(--font-display);font-weight:700;font-size:12px;color:white;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.name}</div>
+          <div style="font-family:var(--font-display);font-weight:700;font-size:12px;color:white;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(t.name)}</div>
           <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">${t.purchases ? Object.keys(t.purchases).length : 0} players</div>
         </div>
         <div class="mono" style="font-size:13px;font-weight:700;color:var(--cyan);background:rgba(34,211,238,0.06);border:1px solid rgba(34,211,238,0.12);border-radius:6px;padding:4px 8px;flex-shrink:0;">৳${t.purse}</div>
@@ -3377,8 +3518,12 @@ function renderScoreboards() {
 
 function makeTileHTML(player, catId, price, isDirect, isRTM, soldToName) {
   const isSold = soldToName !== null;
-  const img = player.image || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=400&auto=format&fit=crop';
+  const img = sanitizeImageUrl(player.image) || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=400&auto=format&fit=crop';
   const key = `${catId}:${player.name}`;
+  const positions = normalizePlayerPositions(player.positions || player.position || []);
+  const positionsHtml = positions.length
+    ? `<div class="player-positions-row">${positions.map(pos => `<span class="player-position-pill">${escapeHTML(pos)}</span>`).join('')}</div>`
+    : '';
   
   let badge = '';
   if (isRTM) badge = `<span class="chip chip-pink" style="position:absolute;top:8px;right:8px;z-index:5">RTM</span>`;
@@ -3396,25 +3541,26 @@ function makeTileHTML(player, catId, price, isDirect, isRTM, soldToName) {
     const bg = isRTM ? 'rgba(236,72,153,0.15)' : isDirect ? 'rgba(47,125,246,0.16)' : 'rgba(37,212,255,0.1)';
     const col = isRTM ? 'var(--rtm)' : isDirect ? 'var(--accent-2)' : '#a5b4fc';
     const lbl = isRTM ? 'RTM — Retained By' : isDirect ? 'Retained By' : 'Acquired By';
-    statusBar = `<div style="margin-top:10px;padding:8px;background:${bg};border-radius:8px;text-align:center;border:1px solid ${col}20"><div style="font-size:9px;color:${col};font-weight:600;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:2px">${lbl}</div><div class="word-break" style="font-size:11px;font-weight:700;color:white">${soldToName}</div></div>`;
+    statusBar = `<div style="margin-top:10px;padding:8px;background:${bg};border-radius:8px;text-align:center;border:1px solid ${col}20"><div style="font-size:9px;color:${col};font-weight:600;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:2px">${lbl}</div><div class="word-break" style="font-size:11px;font-weight:700;color:white">${escapeHTML(soldToName)}</div></div>`;
   }
-  return `<div class="player-tile" data-name="${player.name}" data-price="${price}" style="${isSold ? 'opacity:0.75' : ''}">
+  return `<div class="player-tile" data-name="${escapeHTML(player.name)}" data-price="${price}" style="${isSold ? 'opacity:0.75' : ''}">
     <div class="player-img-h" style="position:relative;height:140px;background:#0d1117;overflow:hidden">
-      <img src="${img}" style="width:100%;height:100%;object-fit:cover;opacity:0.75;transition:transform 0.4s,opacity 0.3s" onmouseover="this.style.transform='scale(1.05)';this.style.opacity='0.9'" onmouseout="this.style.transform='';this.style.opacity='0.75'">
+      <img src="${escapeHTML(img)}" style="width:100%;height:100%;object-fit:cover;opacity:0.75;transition:transform 0.4s,opacity 0.3s" onmouseover="this.style.transform='scale(1.05)';this.style.opacity='0.9'" onmouseout="this.style.transform='';this.style.opacity='0.75'">
       <div style="position:absolute;inset:0;background:linear-gradient(to top,#060910 0%,transparent 60%)"></div>
-      <span class="chip chip-cyan" style="position:absolute;top:8px;left:8px;z-index:5">${catId}</span>
+      <span class="chip chip-cyan" style="position:absolute;top:8px;left:8px;z-index:5">${escapeHTML(catId)}</span>
       ${badge}
       ${prevOwnerBadge}
       <div class="hover-overlay-anchor" style="position:absolute;inset:0;z-index:10"></div>
     </div>
     <div style="padding:12px">
       <div style="display:flex;justify-content:space-between;align-items:start;gap:6px">
-        <h4 class="word-break" style="font-family:var(--font-display);font-size:13px;font-weight:700;color:white;line-height:1.3;word-break:break-word">${player.name}</h4>
+        <h4 class="word-break" style="font-family:var(--font-display);font-size:13px;font-weight:700;color:white;line-height:1.3;word-break:break-word">${escapeHTML(player.name)}</h4>
         <div style="text-align:right;flex-shrink:0">
           <div style="font-size:8px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.1em;margin-bottom:1px">Val.</div>
           <div class="mono price" style="font-size:14px;font-weight:700;color:var(--cyan)">৳${price}</div>
         </div>
       </div>
+      ${positionsHtml}
       ${statusBar}
       <div class="actions"></div>
     </div>
@@ -3537,16 +3683,33 @@ function renderDatabase() {
       if (isAdmin) {
         const anchor = tile.querySelector('.hover-overlay-anchor');
         if (anchor) {
-          anchor.innerHTML = `<div style="position:absolute;top:8px;right:8px;display:flex;gap:5px;z-index:30">
-            <button title="Edit" onclick="event.stopPropagation();openPlayerEdit('${cat.id}','${p.name.replace(/'/g,"\\'")}');" style="width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.1);font-size:11px;padding:0;display:flex;align-items:center;justify-content:center" onmouseover="this.style.background='var(--accent)'" onmouseout="this.style.background='rgba(0,0,0,0.5)'">✏️</button>
-            ${soldToName ? `<button title="Reset" onclick="event.stopPropagation();resetPlayer('${cat.id}','${p.name.replace(/'/g,"\\'")}');" style="width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.1);font-size:11px;padding:0;display:flex;align-items:center;justify-content:center" onmouseover="this.style.background='var(--amber)'" onmouseout="this.style.background='rgba(0,0,0,0.5)'">↺</button>` : ''}
-          </div>`;
+          const actionsWrap = document.createElement('div');
+          actionsWrap.style.cssText = 'position:absolute;top:8px;right:8px;display:flex;gap:5px;z-index:30';
+          const editBtn = document.createElement('button');
+          editBtn.title = 'Edit';
+          editBtn.textContent = '✏️';
+          editBtn.style.cssText = 'width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.1);font-size:11px;padding:0;display:flex;align-items:center;justify-content:center';
+          editBtn.onmouseover = () => { editBtn.style.background = 'var(--accent)'; };
+          editBtn.onmouseout = () => { editBtn.style.background = 'rgba(0,0,0,0.5)'; };
+          editBtn.onclick = (e) => { e.stopPropagation(); openPlayerEdit(cat.id, p.name); };
+          actionsWrap.appendChild(editBtn);
+          if (soldToName) {
+            const resetBtn = document.createElement('button');
+            resetBtn.title = 'Reset';
+            resetBtn.textContent = '↺';
+            resetBtn.style.cssText = 'width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.1);font-size:11px;padding:0;display:flex;align-items:center;justify-content:center';
+            resetBtn.onmouseover = () => { resetBtn.style.background = 'var(--amber)'; };
+            resetBtn.onmouseout = () => { resetBtn.style.background = 'rgba(0,0,0,0.5)'; };
+            resetBtn.onclick = (e) => { e.stopPropagation(); resetPlayer(cat.id, p.name); };
+            actionsWrap.appendChild(resetBtn);
+          }
+          anchor.appendChild(actionsWrap);
         }
         if (!soldToName) {
           tile.style.cursor = 'pointer';
           tile.onclick = (e) => { if (e.target.closest('button')) return; startAuctionFromQueue(cat.id, p.name, cat.base, p.image); showSection('sectionLiveAuction'); };
           const hA = tile.querySelector('.hover-overlay-anchor');
-          if (hA) hA.innerHTML += `<div style="position:absolute;inset:0;background:rgba(47,125,246,0.26);opacity:0;display:flex;align-items:center;justify-content:center;transition:opacity 0.25s;z-index:5" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0'"><span style="background:var(--accent);color:white;font-size:11px;font-weight:700;padding:7px 14px;border-radius:100px;font-family:var(--font-display);letter-spacing:0.06em">→ Live Arena</span></div>`;
+          if (hA) hA.insertAdjacentHTML('beforeend', `<div style="position:absolute;inset:0;background:rgba(47,125,246,0.26);opacity:0;display:flex;align-items:center;justify-content:center;transition:opacity 0.25s;z-index:5" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0'"><span style="background:var(--accent);color:white;font-size:11px;font-weight:700;padding:7px 14px;border-radius:100px;font-family:var(--font-display);letter-spacing:0.06em">→ Live Arena</span></div>`);
         }
       }
       plC.appendChild(tile);
@@ -3555,26 +3718,33 @@ function renderDatabase() {
 }
 
 function renderTeamConfigTable() {
+  const cfgImpactEl = document.getElementById('configImpact');
+  if (cfgImpactEl && document.activeElement !== cfgImpactEl) {
+    const impactVal = Number(STATE.config?.impactAmount) || 0;
+    cfgImpactEl.value = impactVal > 0 ? String(impactVal) : '';
+  }
   const container = document.getElementById('teamsConfigContainer');
   container.innerHTML = '';
   STATE.teams.forEach(t => {
     const tile = document.createElement('div');
     tile.className = 'team-config-card';
-    const logoHtml = t.logo ? `<img src="${t.logo}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font-size:9px;color:var(--muted);text-align:center">Logo</span>`;
+    const safeLogo = sanitizeImageUrl(t.logo);
+    const logoHtml = safeLogo ? `<img src="${escapeHTML(safeLogo)}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font-size:9px;color:var(--muted);text-align:center">Logo</span>`;
     const captain = getTeamCaptain(t);
-    const captainPhotoHtml = captain.photo ? `<img src="${escapeHTML(captain.photo)}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font-size:9px;color:var(--muted);text-align:center">Photo</span>`;
+    const safeCapPhoto = sanitizeImageUrl(captain.photo);
+    const captainPhotoHtml = safeCapPhoto ? `<img src="${escapeHTML(safeCapPhoto)}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font-size:9px;color:var(--muted);text-align:center">Photo</span>`;
     tile.innerHTML = `<div style="position:absolute;top:10px;right:10px;display:flex;gap:5px">
-      <button class="ghost small" onclick="resetTeam('${t.id}')" title="Reset" style="color:var(--amber);border-color:rgba(245,158,11,0.2);padding:3px 7px;font-size:11px">↺</button>
+      <button class="ghost small btn-reset-team" title="Reset" style="color:var(--amber);border-color:rgba(245,158,11,0.2);padding:3px 7px;font-size:11px">↺</button>
       <button class="ghost small" onclick="this.closest('.team-config-card').remove()" title="Delete" style="color:var(--danger);border-color:rgba(239,68,68,0.2);padding:3px 7px;font-size:11px">×</button>
     </div>
     <div style="display:flex;justify-content:center;margin-bottom:14px;margin-top:4px">
       <div class="logo-drop-zone" style="width:60px;height:60px">${logoHtml}</div>
     </div>
     <div style="display:flex;flex-direction:column;gap:9px">
-      <div><label>Franchise ID</label><input class="t-id" value="${t.id}" placeholder="e.g. BLR" style="margin:0;padding:8px 11px;font-size:13px"></div>
-      <div><label>Team Name</label><input class="t-name" value="${t.name}" placeholder="e.g. Bangalore" style="margin:0;padding:8px 11px;font-size:13px"></div>
-      <div><label>Security Key</label><input class="t-pass" value="${t.password || ''}" placeholder="Password" style="margin:0;padding:8px 11px;font-size:13px"></div>
-      <div><label>Starting Purse (৳)</label><input class="t-purse" type="number" value="${t.purse}" placeholder="500" style="margin:0;padding:8px 11px;font-size:14px;font-weight:700;color:var(--emerald)"></div>
+      <div><label>Franchise ID</label><input class="t-id" value="${escapeHTML(t.id)}" placeholder="e.g. BLR" style="margin:0;padding:8px 11px;font-size:13px"></div>
+      <div><label>Team Name</label><input class="t-name" value="${escapeHTML(t.name)}" placeholder="e.g. Bangalore" style="margin:0;padding:8px 11px;font-size:13px"></div>
+      <div><label>Security Key</label><input class="t-pass" value="${escapeHTML(t.password || '')}" placeholder="Password" style="margin:0;padding:8px 11px;font-size:13px"></div>
+      <div><label>Starting Purse (৳)</label><input class="t-purse" type="number" value="${escapeHTML(t.purse)}" placeholder="500" style="margin:0;padding:8px 11px;font-size:14px;font-weight:700;color:var(--emerald)"></div>
     </div>
     <div class="captain-box">
       <label>Captain</label>
@@ -3583,7 +3753,9 @@ function renderTeamConfigTable() {
         <input class="t-captain-name" value="${escapeHTML(captain.name)}" placeholder="Captain name" style="margin:0;padding:8px 11px;font-size:13px">
       </div>
     </div>
-    <button class="ghost small word-break rtm-tag-btn" style="width:100%;margin-top:12px;color:var(--rtm);border-color:rgba(236,72,153,0.3);font-size:11px;padding:8px" onclick="openImportPlayersModal('${t.id}')">📥 Tag Previous Players (RTM)</button>`;
+    <button class="ghost small word-break rtm-tag-btn" style="width:100%;margin-top:12px;color:var(--rtm);border-color:rgba(236,72,153,0.3);font-size:11px;padding:8px">📥 Tag Previous Players (RTM)</button>`;
+    tile.querySelector('.btn-reset-team').onclick = () => resetTeam(t.id);
+    tile.querySelector('.rtm-tag-btn').onclick = () => openImportPlayersModal(t.id);
     container.appendChild(tile);
     const logoDrop = tile.querySelector('.logo-drop-zone');
     setupFileUpload(logoDrop, (file) => uploadFile(file).then(url => {
@@ -3760,8 +3932,10 @@ function renderImportPlayerList() {
   }
 
   players.forEach(p => {
-    const img = p.image || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=200&auto=format&fit=crop';
+    const img = sanitizeImageUrl(p.image) || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=200&auto=format&fit=crop';
     const playerKey = getImportPlayerKey(p.catId, p.name);
+    const positions = normalizePlayerPositions(p.positions || p.position || []);
+    const posPills = positions.map(pos => `<span class="player-position-pill">${escapeHTML(pos)}</span>`).join('');
     
     // Check if previously owned visually
     const prevTeamId = STATE.previousOwners ? STATE.previousOwners[`${p.catId}:${p.name}`] : null;
@@ -3777,7 +3951,7 @@ function renderImportPlayerList() {
       <img class="pi-img" src="${escapeHTML(img)}" alt="">
       <div class="pi-info">
         <div class="pi-name word-break">${escapeHTML(p.name)}</div>
-        <div class="pi-meta"><span class="chip chip-cyan" style="font-size:8px;padding:1px 6px">${escapeHTML(p.catId)}</span> ${badgeHtml}</div>
+        <div class="pi-meta"><span class="chip chip-cyan" style="font-size:8px;padding:1px 6px">${escapeHTML(p.catId)}</span> ${posPills} ${badgeHtml}</div>
       </div>`;
     list.appendChild(item);
   });
@@ -3877,8 +4051,9 @@ window.closePopup = () => { if (CURRENT_USER.role === 'admin') socket.emit('admi
 
 // MODIFIED: Update Popup Prices + High Bidder
 window.updatePopupPrice = (p, highBidderId) => { 
-    document.getElementById('popupPrice').textContent = p; 
-    document.getElementById('viewerPrice').textContent = p; 
+    const numericPrice = parseNumericPrice(p, 0);
+    document.getElementById('popupPrice').textContent = String(numericPrice); 
+    document.getElementById('viewerPrice').textContent = String(numericPrice); 
     
     const highBidderTeam = STATE.teams.find(t => t.id === highBidderId);
     const hbName = highBidderTeam ? highBidderTeam.name : (highBidderId || 'No Bids Yet');
@@ -3889,7 +4064,7 @@ window.updatePopupPrice = (p, highBidderId) => {
         const cat = STATE.categories.find(c => c.id === activePlayer.category);
         const inc = Number(cat?.increment) || 0;
         const base = Number(cat?.base) || 0;
-        const currentBid = Number(p) || 0;
+        const currentBid = numericPrice;
         const nextBid = highBidderId || currentBid > base ? currentBid + inc : base;
 
         const bidBtn = document.getElementById('btnTeamBid');
@@ -3922,10 +4097,23 @@ window.updatePopupPrice = (p, highBidderId) => {
 window.adjustBid = (dir) => {
   if (!activePlayer) return;
   const cat = STATE.categories.find(c => c.id === activePlayer.category);
-  let cur = Number(document.getElementById('popupPrice').textContent) || 0;
-  let step = Number(cat?.increment) || 0;
-  let next = dir === 'inc' ? cur + step : cur - step;
-  if (socket.connected && next >= Number(cat?.base || 0)) socket.emit('admin:adjust_bid', { category: activePlayer.category, name: activePlayer.name, delta: dir === 'inc' ? step : -step });
+  const base = Number(cat?.base ?? activePlayer.base ?? 0) || 0;
+  const cur = getCurrentActiveBidPrice();
+  const step = Number(cat?.increment) || 0;
+  if (step <= 0) {
+    showToast('Set a valid bid step (> 0) for this category first');
+    return;
+  }
+  const next = dir === 'inc' ? cur + step : cur - step;
+  if (next < base) {
+    showToast(`Cannot decrease bid below base price (৳${base})`);
+    return;
+  }
+  if (!socket.connected) {
+    showToast('Live server disconnected. Reconnecting...');
+    return;
+  }
+  socket.emit('admin:adjust_bid', { category: activePlayer.category, name: activePlayer.name, delta: dir === 'inc' ? step : -step });
 };
 
 // Team Live Action "BID"
@@ -3967,14 +4155,7 @@ document.getElementById('btnTeamRTM').onclick = () => {
     const lockKey = `${activePlayer.category}:${activePlayer.name}`;
     STATE.rtmImpactLocks[lockKey] = { ...(STATE.rtmImpactLocks[lockKey] || {}), [CURRENT_USER.teamId]: true };
     socket.emit('rtm:lockImpact', pendingRTM);
-    const impactBtn = document.getElementById('btnPopupImpact');
-    if (impactBtn) {
-        impactBtn.disabled = true;
-        impactBtn.style.opacity = '0.35';
-        impactBtn.style.filter = 'grayscale(1)';
-        impactBtn.innerHTML = '⚡ IMPACT LOCKED';
-        impactBtn.onclick = () => showToast('Impact purse is locked because you clicked RTM for this player', 'rtm');
-    }
+    updateTeamPopupActionButtons(activePlayer);
     document.getElementById('rtmAmountTitle').textContent = `RTM for ${activePlayer.name}`;
     document.getElementById('rtmAmountMessage').innerHTML = `Enter an amount greater than the current bid <strong>৳${currentPrice}</strong> in steps of <strong>৳${inc}</strong>.<br>Highest enforceable amount for your purse/reserve is <strong>৳${maxOffer}</strong>${reserve ? `, keeping ৳${reserve} reserved for other categories` : ''}.`;
     document.getElementById('rtmAmountSelect').innerHTML = options.map(price => `<option value="${price}">৳${price}</option>`).join('');
@@ -3998,25 +4179,78 @@ window.confirmRTMAmount = () => {
 
 window.activateImpact = (c, n) => { if (confirm('Deploy Impact Power? One-time purse boost.')) socket.emit('team:activateImpact', { teamId: CURRENT_USER.teamId, category: c, playerName: n }); };
 
+let editingPlayerPositions = [];
+function renderPlayerEditPositions() {
+  const list = document.getElementById('playerEditPositionsList');
+  if (!list) return;
+  if (!editingPlayerPositions.length) {
+    list.innerHTML = '<span style="font-size:11px;color:var(--muted)">No positions added</span>';
+    return;
+  }
+  list.innerHTML = '';
+  editingPlayerPositions.forEach((pos, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'position-chip';
+    const label = document.createElement('span');
+    label.textContent = pos;
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.setAttribute('aria-label', `Remove ${pos}`);
+    removeBtn.textContent = '×';
+    removeBtn.onclick = () => removePlayerPosition(idx);
+    chip.append(label, removeBtn);
+    list.appendChild(chip);
+  });
+}
+window.addPlayerPositionFromInput = () => {
+  const input = document.getElementById('playerEditPositionInput');
+  if (!input) return;
+  const raw = input.value.trim();
+  if (!raw) return;
+  const merged = normalizePlayerPositions([...editingPlayerPositions, raw]);
+  editingPlayerPositions = merged;
+  input.value = '';
+  renderPlayerEditPositions();
+};
+window.removePlayerPosition = (idx) => {
+  editingPlayerPositions.splice(idx, 1);
+  renderPlayerEditPositions();
+};
+document.getElementById('playerEditPositionInput')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    addPlayerPositionFromInput();
+  }
+});
+
 window.openPlayerEdit = (catId, playerName = null) => {
   const modal = document.getElementById('playerEditOverlay');
   document.getElementById('playerEditCat').value = catId;
   document.getElementById('playerEditOldName').value = playerName || '';
   document.getElementById('playerEditTitle').textContent = playerName ? 'Edit Player' : 'Add Player';
   const nameInput = document.getElementById('playerEditName');
+  const posInput = document.getElementById('playerEditPositionInput');
+  if (posInput) posInput.value = '';
   const img = document.getElementById('playerEditImg');
   const imgTxt = document.getElementById('playerEditImgText');
   if (playerName) {
     const player = (STATE.playersSnapshot[catId] || []).find(p => p.name === playerName);
     nameInput.value = player ? player.name : '';
+    editingPlayerPositions = normalizePlayerPositions(player?.positions || player?.position || []);
     if (player?.image) { img.src = player.image; img.classList.remove('hidden'); imgTxt.classList.add('hidden'); }
     else { img.src = ''; img.classList.add('hidden'); imgTxt.classList.remove('hidden'); }
-  } else { nameInput.value = ''; img.src = ''; img.classList.add('hidden'); imgTxt.classList.remove('hidden'); }
+  } else {
+    nameInput.value = '';
+    editingPlayerPositions = [];
+    img.src = ''; img.classList.add('hidden'); imgTxt.classList.remove('hidden');
+  }
+  renderPlayerEditPositions();
   modal.classList.remove('hidden');
   setupFileUpload(document.getElementById('playerEditImgDrop'), (file) => uploadFile(file).then(url => { img.src = url; img.classList.remove('hidden'); imgTxt.classList.add('hidden'); }));
 };
 window.closePlayerEdit = () => document.getElementById('playerEditOverlay').classList.add('hidden');
 window.savePlayerEdit = () => {
+  addPlayerPositionFromInput();
   const catId = document.getElementById('playerEditCat').value;
   const oldName = document.getElementById('playerEditOldName').value;
   const newName = document.getElementById('playerEditName').value.trim();
@@ -4025,12 +4259,19 @@ window.savePlayerEdit = () => {
   if (!newName) return showToast('Player name required');
   let players = [...(STATE.playersSnapshot[catId] || [])];
   const config = STATE.categories.find(c => c.id === catId) || { base: 0 };
+  const positions = [...editingPlayerPositions];
   if (oldName) {
     const idx = players.findIndex(p => p.name === oldName);
-    if (idx !== -1) { players[idx] = { ...players[idx], name: newName }; if (imageUrl) players[idx].image = imageUrl; }
+    if (idx !== -1) {
+      if (newName.toLowerCase() !== oldName.toLowerCase() && players.some((p, i) => i !== idx && p.name.toLowerCase() === newName.toLowerCase())) {
+        return showToast('Player already exists');
+      }
+      players[idx] = { ...players[idx], name: newName, positions };
+      if (imageUrl) players[idx].image = imageUrl;
+    }
   } else {
-    if (players.find(p => p.name === newName)) return showToast('Player already exists');
-    players.push({ name: newName, price: Number(config.base) || 0, image: imageUrl });
+    if (players.find(p => p.name.toLowerCase() === newName.toLowerCase())) return showToast('Player already exists');
+    players.push({ name: newName, price: Number(config.base) || 0, image: imageUrl, positions });
   }
   socket.emit('players:save', { category: catId, players });
   closePlayerEdit(); showToast('Player database updated');
@@ -4050,7 +4291,14 @@ document.getElementById('btnAddCat').onclick = () => {
   } else showToast('❌ Complete config required');
 };
 
-window.saveGlobalConfig = () => { socket.emit('admin:updateConfig', { impactAmount: document.getElementById('configImpact').value }); showToast('Impact Rule Saved'); };
+window.saveGlobalConfig = () => {
+  const raw = document.getElementById('configImpact').value.trim();
+  const parsed = raw === '' ? 0 : Number(raw);
+  if (raw !== '' && (!Number.isFinite(parsed) || parsed < 0)) return showToast('Enter a valid non-negative Impact Bonus or leave empty');
+  const impactAmount = parsed > 0 ? parsed : 0;
+  socket.emit('admin:updateConfig', { impactAmount });
+  showToast(impactAmount > 0 ? `Impact Bonus Saved (৳${impactAmount})` : 'Impact Bonus Disabled (Optional)');
+};
 window.resetTeam = (tid) => {
   if (!confirm('Reset team history?')) return;
   setRTMTagOverride(tid, new Set());
@@ -4099,7 +4347,7 @@ function getActiveSaleContext() {
   const key = `${activePlayer.category}:${activePlayer.name}`;
   const cat = STATE.categories.find(c => c.id === activePlayer.category);
   const base = Number(cat?.base ?? activePlayer.base ?? 0) || 0;
-  const currentPrice = Number(document.getElementById('popupPrice')?.textContent) || Number(STATE.activeBids?.[key]) || base;
+  const currentPrice = getCurrentActiveBidPrice() || base;
   const highBidderId = STATE.activeBidders ? STATE.activeBidders[key] : null;
   return { key, category: activePlayer.category, name: activePlayer.name, base, currentPrice, highBidderId };
 }
@@ -4140,7 +4388,7 @@ function openSoldConfirmation(cat, name, price, isDirect, isRTM = false, highBid
   const priceGroup = document.getElementById('directPriceGroup');
   priceGroup.classList.toggle('hidden', !isDirect);
   if (isDirect) document.getElementById('directSignPrice').value = pendingSold.price;
-  document.getElementById('soldActionDetails').innerHTML = `<span class="word-break" style="color:white;font-weight:700">${name}</span> (${cat})<br><span style="color:var(--emerald);margin-top:4px;display:block">${isDirect ? isRTM ? '[ RTM RETENTION ]' : '[ TEAM RETENTION ]' : '@ ৳' + pendingSold.price}</span>`;
+  document.getElementById('soldActionDetails').innerHTML = `<span class="word-break" style="color:white;font-weight:700">${escapeHTML(name)}</span> (${escapeHTML(cat)})<br><span style="color:var(--emerald);margin-top:4px;display:block">${isDirect ? isRTM ? '[ RTM RETENTION ]' : '[ TEAM RETENTION ]' : '@ ৳' + pendingSold.price}</span>`;
   
   const sel = document.getElementById('soldActionTeam');
   sel.innerHTML = '';
@@ -4148,11 +4396,11 @@ function openSoldConfirmation(cat, name, price, isDirect, isRTM = false, highBid
   // Directly bind and disable selection if we naturally have a high bidder
   if (highBidderId) {
       const t = STATE.teams.find(x => x.id === highBidderId);
-      sel.innerHTML = `<option value="${highBidderId}">${t ? t.name : highBidderId} (High Bidder)</option>`;
+      sel.innerHTML = `<option value="${escapeHTML(highBidderId)}">${escapeHTML(t ? t.name : highBidderId)} (High Bidder)</option>`;
       sel.disabled = true;
   } else {
       sel.innerHTML = '<option value="">— Select Team —</option>';
-      STATE.teams.forEach(t => sel.innerHTML += `<option value="${t.id}">${t.name} (৳${t.purse})</option>`);
+      STATE.teams.forEach(t => sel.innerHTML += `<option value="${escapeHTML(t.id)}">${escapeHTML(t.name)} (৳${t.purse})</option>`);
       sel.disabled = false;
   }
 
@@ -4180,8 +4428,8 @@ window.triggerRTMPopup = () => {
   hbSel.innerHTML = '<option value="">— Select high bidder —</option>';
   
   STATE.teams.forEach(t => { 
-      if (STATE.previousOwners?.[key] === t.id && !t.rtmUsed && !t.purchases?.[activePlayer.category]) rtmSel.innerHTML += `<option value="${t.id}" selected>${t.name} (Purse: ৳${t.purse})</option>`; 
-      hbSel.innerHTML += `<option value="${t.id}" ${t.id === highBidderId ? 'selected' : ''}>${t.name}</option>`; 
+      if (STATE.previousOwners?.[key] === t.id && !t.rtmUsed && !t.purchases?.[activePlayer.category]) rtmSel.innerHTML += `<option value="${escapeHTML(t.id)}" selected>${escapeHTML(t.name)} (Purse: ৳${t.purse})</option>`; 
+      hbSel.innerHTML += `<option value="${escapeHTML(t.id)}" ${t.id === highBidderId ? 'selected' : ''}>${escapeHTML(t.name)}</option>`; 
   });
   
   document.getElementById('rtmActionOverlay').classList.remove('hidden');
@@ -4205,19 +4453,21 @@ document.getElementById('btnConfirmRTM').onclick = (e) => {
   document.getElementById('rtmActionOverlay').classList.add('hidden');
 };
 
+const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 const dlCSV = () => {
-  let r = [['Tier','Player','Base','Sold Price','Status','Type','Buyer']];
+  let r = [['Tier','Player','Positions','Base','Sold Price','Status','Type','Buyer']];
   STATE.categories.forEach(c => {
     (STATE.playersSnapshot[c.id] || []).forEach(p => {
       let s = 'Unsold', b = '-', sp = c.base, type = '-';
       const t = STATE.teams.find(x => x.purchases?.[c.id] === p.name);
       const key = `${c.id}:${p.name}`;
       if (t) { sp = STATE.soldPrices?.[key] || sp; b = t.name; type = STATE.rtmEvents?.[key] ? 'RTM' : STATE.directSigns?.[key] ? 'Retained' : 'Sold'; s = 'Acquired'; }
-      r.push([c.id, p.name, c.base, sp, s, type, b]);
+      const positions = normalizePlayerPositions(p.positions || p.position || []).join(' / ');
+      r.push([c.id, p.name, positions, c.base, sp, s, type, b]);
     });
   });
   const a = document.createElement('a');
-  a.href = 'data:text/csv;charset=utf-8,' + encodeURI(r.map(e => e.join(',')).join('\n'));
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(r.map(e => e.map(csvEscape).join(',')).join('\n'));
   a.download = 'arenacmd_db.csv'; a.click();
 };
 document.getElementById('btnExportAdmin').onclick = dlCSV;
@@ -4373,22 +4623,37 @@ window.addEventListener('load', () => {
  * @param {Object} options - GSAP animation options
  */
 function animatePriceCounter(element, targetValue, options = {}) {
-  if (window.ANIMATION_FEATURES.reducedMotion) {
-    element.textContent = targetValue;
+  const target = parseNumericPrice(targetValue, 0);
+  if (element._priceTween) {
+    element._priceTween.kill();
+    element._priceTween = null;
+  }
+  if (window.ANIMATION_FEATURES.reducedMotion || typeof gsap === 'undefined') {
+    element.textContent = String(target);
     return;
   }
 
-  const current = parseFloat(element.textContent) || 0;
+  const current = options.fromValue !== undefined
+    ? parseNumericPrice(options.fromValue, 0)
+    : parseNumericPrice(element.textContent, 0);
+  if (current === target) {
+    element.textContent = target.toLocaleString();
+    return;
+  }
   const duration = options.duration || 0.4;
   const ease = options.ease || 'power2.out';
 
-  gsap.to({ val: 0 }, {
+  element._priceTween = gsap.to({ val: 0 }, {
     val: 1,
     duration: duration,
     ease: ease,
     onUpdate: function() {
       const easedProgress = this.targets()[0].val;
-      element.textContent = Math.floor(current + (targetValue - current) * easedProgress).toLocaleString();
+      element.textContent = Math.floor(current + (target - current) * easedProgress).toLocaleString();
+    },
+    onComplete: function() {
+      element.textContent = target.toLocaleString();
+      element._priceTween = null;
     }
   });
 }
@@ -4729,39 +4994,38 @@ function animateCodeReveal(revealEl, codeSymbolEl, codeAttrs = '') {
 
 // Store reference to original bid update function
 const originalUpdateBid = window.updatePopupPrice;
+let lastAnimatedBidSignature = '';
 
 // Override updatePopupPrice to add animation triggers
 window.updatePopupPrice = function(p, highBidderId) {
-  // Call original function first
+  const viewerPriceEl = document.getElementById('viewerPrice');
+  const prevViewerVal = viewerPriceEl ? parseNumericPrice(viewerPriceEl.textContent, 0) : 0;
+  const numericPrice = parseNumericPrice(p, 0);
+
+  // Call original function first (keeps #popupPrice exact and unformatted)
   const result = originalUpdateBid ? originalUpdateBid.apply(this, arguments) : undefined;
 
-  // Then add our animations
-  if (window.ANIMATION_FEATURES.enabled && activePlayer && p) {
-    // Pulse winning team glow
+  const activeKey = activePlayer ? `${activePlayer.category}:${activePlayer.name}:${numericPrice}:${highBidderId || ''}` : '';
+  const priceChanged = activeKey && activeKey !== lastAnimatedBidSignature;
+  if (activeKey) lastAnimatedBidSignature = activeKey;
+
+  // Then add our animations only when price/bidder actually changed (not on every timer:sync tick)
+  if (window.ANIMATION_FEATURES.enabled && activePlayer && priceChanged) {
     if (highBidderId) {
       setTimeout(() => updateTeamGlow(highBidderId, false), 500);
       setTimeout(() => updateTeamGlow(highBidderId, highBidderId === CURRENT_USER.teamId), 800);
     }
 
-    // Animate viewer price
-    const viewerPriceEl = document.getElementById('viewerPrice');
     if (viewerPriceEl) {
-      animatePriceCounter(viewerPriceEl, p);
+      animatePriceCounter(viewerPriceEl, numericPrice, { fromValue: prevViewerVal });
+      triggerPulse(viewerPriceEl, 'medium');
     }
 
-    // Animate popup price with rolling counter
-    const priceEl = document.getElementById('popupPrice');
-    if (priceEl) {
-      animatePriceCounter(priceEl, p);
-    }
-
-    // Pulse animation on price
-    triggerPulse(priceEl, 'medium');
-
-    // Bid flash on auction popup
     if (highBidderId) {
       triggerBidFlash(highBidderId);
     }
+  } else if (viewerPriceEl && activePlayer) {
+    viewerPriceEl.textContent = window.ANIMATION_FEATURES.enabled ? numericPrice.toLocaleString() : String(numericPrice);
   }
 
   return result;

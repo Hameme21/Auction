@@ -9,10 +9,40 @@ const crypto = require('crypto');
 function hashPassword(value) { const salt=crypto.randomBytes(16).toString('hex'); return 'scrypt$'+salt+'$'+crypto.scryptSync(value,salt,64).toString('hex'); }
 function matchesPassword(value, stored) { if(typeof value!=='string'||typeof stored!=='string')return false; if(!stored.startsWith('scrypt$'))return value===stored; const [,salt,hash]=stored.split('$'); const actual=crypto.scryptSync(value,salt,64);const expected=Buffer.from(hash,'hex');return actual.length===expected.length&&crypto.timingSafeEqual(actual,expected); }
 
+function normalizePlayerPositions(raw) {
+    const items = Array.isArray(raw) ? raw : (typeof raw === 'string' ? [raw] : []);
+    const result = [];
+    const seen = new Set();
+    for (const entry of items) {
+        if (typeof entry !== 'string') continue;
+        for (const part of entry.split(',')) {
+            const cleaned = part.replace(/\s+/g, ' ').trim().slice(0, 40);
+            if (!cleaned) continue;
+            const key = cleaned.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            result.push(cleaned);
+            if (result.length >= 10) return result;
+        }
+    }
+    return result;
+}
+
+function sanitizeImageUrl(url) {
+    if (typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed) return '';
+    if (/^https?:\/\//i.test(trimmed) || /^\/[^/]/.test(trimmed) || /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+        return trimmed;
+    }
+    return '';
+}
+
 const app = express();
+app.disable('x-powered-by');
 const server = http.createServer(app);
 
-// Flexible CORS: allow requests from any frontend domain, strip trailing slashes, and handle preflight
+// Flexible CORS and baseline protective HTTP headers
 app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin) {
@@ -23,6 +53,9 @@ app.use((req, res, next) => {
     res.header("Access-Control-Allow-Credentials", "true");
     res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization");
     res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    res.header("X-Content-Type-Options", "nosniff");
+    res.header("X-Frame-Options", "SAMEORIGIN");
+    res.header("Referrer-Policy", "strict-origin-when-cross-origin");
     if (req.method === 'OPTIONS') {
         return res.status(200).end();
     }
@@ -357,7 +390,7 @@ function markPlayerUnsoldInternal(category, name, hostId) {
             const pObj = ((league.playersSnapshot && league.playersSnapshot[category]) || []).find(p => p.name === name);
             if (cat && pObj) {
                 const usedCodes = new Set(league.lotteryQueue.map(p => p.code).filter(Boolean));
-                league.lotteryQueue.push({ category: cat.id, name: pObj.name, base: cat.base, image: pObj.image, code: makePlayerCode(cat.id, pObj.name, usedCodes), isUnsold: true });
+                league.lotteryQueue.push({ category: cat.id, name: pObj.name, base: cat.base, image: pObj.image, positions: normalizePlayerPositions(pObj.positions || pObj.position), code: makePlayerCode(cat.id, pObj.name, usedCodes), isUnsold: true });
             }
         }
     }
@@ -575,6 +608,7 @@ function buildShufflePool(targetLeague) {
                     name: p.name,
                     base: cat.base,
                     image: p.image,
+                    positions: normalizePlayerPositions(p.positions || p.position),
                     code: makePlayerCode(cat.id, p.name, usedCodes),
                     isUnsold: !!(league.unsoldPlayers && league.unsoldPlayers[key])
                 };
@@ -986,6 +1020,7 @@ io.on('connection', (socket) => {
                             name: p.name,
                             base: cat.base,
                             image: p.image,
+                            positions: normalizePlayerPositions(p.positions || p.position),
                             code: makePlayerCode(cat.id, p.name, usedCodes),
                             isUnsold: true
                         });
@@ -1182,6 +1217,9 @@ io.on('connection', (socket) => {
     });
 
     socket.on('rtm:lockImpact', ({ category, name, rtmTeamId }) => {
+        if (socket.data.role !== 'admin' && String(socket.data.teamId || '').toUpperCase() !== String(rtmTeamId || '').toUpperCase()) {
+            return;
+        }
         const hostId = socket.data.hostId || 'admin';
         const targetLeague = getLeague(hostId);
         const team = (targetLeague.teams || []).find(t => t.id === rtmTeamId);
@@ -1201,21 +1239,19 @@ io.on('connection', (socket) => {
     socket.on('team:activateImpact', async ({ teamId, category, playerName }) => {
         const hostId = socket.data.hostId || 'admin';
         const targetLeague = getLeague(hostId);
-        if (!socket.data.teamId && teamId) {
-            const matchedTeam = (targetLeague.teams || []).find(t => String(t.id).toUpperCase() === String(teamId).toUpperCase());
-            if (matchedTeam) {
-                socket.data.teamId = matchedTeam.id;
-                socket.data.role = socket.data.role || 'team';
-            }
-        }
-        if (teamId && String(socket.data.teamId || '').toUpperCase() !== String(teamId || '').toUpperCase() && socket.data.role !== 'admin') {
+        if (socket.data.role === 'team' && String(socket.data.teamId || '').toUpperCase() !== String(teamId || '').toUpperCase()) {
             socket.emit('admin:toast', { msg: '❌ Not authorized for this franchise', type: 'impact' });
             return;
         }
-        const team = (targetLeague.teams || []).find(t => t.id === teamId);
-        const bonus = Number((targetLeague.config && targetLeague.config.impactAmount) || STATE.config.impactAmount) || 0;
-        if (isRTMImpactLocked(teamId, category, playerName, hostId)) {
-            io.to(`host:${hostId.toLowerCase()}`).emit('admin:toast', { msg: `⚡ Impact locked: ${team ? team.name : teamId} has RTM available for ${playerName}`, type: 'rtm' });
+        const effectiveTeamId = socket.data.role === 'team' ? socket.data.teamId : teamId;
+        const team = (targetLeague.teams || []).find(t => t.id === effectiveTeamId);
+        const bonus = Number((targetLeague.config && targetLeague.config.impactAmount) || 0);
+        if (!(bonus > 0)) {
+            socket.emit('admin:toast', { msg: '⚠️ Impact bonus is not enabled for this tournament', type: 'impact' });
+            return;
+        }
+        if (isRTMImpactLocked(effectiveTeamId, category, playerName, targetLeague)) {
+            io.to(`host:${hostId.toLowerCase()}`).emit('admin:toast', { msg: `⚡ Impact locked: ${team ? team.name : effectiveTeamId} has RTM available for ${playerName}`, type: 'rtm' });
             return;
         }
         if (team && !team.impactUsed && !team.impactActive && bonus > 0) {
@@ -1224,7 +1260,7 @@ io.on('connection', (socket) => {
             team.impactUsed = true; 
             team.impactTarget = `${category}:${playerName}`; 
             if (hostId.toLowerCase() === 'admin') {
-                const adminTeam = (STATE.teams || []).find(t => t.id === teamId);
+                const adminTeam = (STATE.teams || []).find(t => t.id === effectiveTeamId);
                 if (adminTeam) {
                     adminTeam.purse = team.purse;
                     adminTeam.impactActive = true;
@@ -1376,34 +1412,57 @@ io.on('connection', (socket) => {
     });
 
     socket.on('admin:select_player', (playerData) => {
+        if (!playerData || typeof playerData.category !== 'string' || typeof playerData.name !== 'string') return;
         const hostId=socket.data.hostId;const league=getLeague(hostId);
         const category=league.categories.find(c=>c.id===playerData.category);
         const player=(league.playersSnapshot[playerData.category]||[]).find(p=>p.name===playerData.name);
         if(!category||!player)return;
-        const selectedPlayer={...playerData,base:category.base,currentPrice:league.activeBids[`${category.id}:${player.name}`]||category.base,revealStartedAt:playerData.revealCode?Date.now()+PLAYER_REVEAL_DELAY_MS:null};
+        const selectedPlayer={
+            ...playerData,
+            image: player.image || playerData.image || '',
+            positions: normalizePlayerPositions(player.positions || player.position),
+            base:category.base,
+            currentPrice:league.activeBids[`${category.id}:${player.name}`]||category.base,
+            revealStartedAt:playerData.revealCode?Date.now()+PLAYER_REVEAL_DELAY_MS:null
+        };
         league.currentActivePlayer=selectedPlayer;league.biddingActive=false;
         pauseHostTimer(hostId,30);broadcastLeagueUpdate(hostId,league);
         io.to(`host:${hostId.toLowerCase()}`).emit('popup:open',selectedPlayer);
         immediateSaveToFirebase();
     });
 
-    socket.on('admin:adjust_bid', ({ category, name, price, delta }) => {
+    socket.on('admin:adjust_bid', ({ category, name, price, delta } = {}) => {
         const hostId = socket.data.hostId;
         const league = getLeague(hostId);
         const player = league.currentActivePlayer;
-        const cat = league.categories.find(c => c.id === category);
+        const cat = (league.categories || []).find(c => c.id === category);
         if (!cat || !player || player.category !== category || player.name !== name) return;
+        if (!league.activeBids) league.activeBids = {};
+        if (!league.activeBidders) league.activeBidders = {};
         const key = `${category}:${name}`;
-        const previousPrice = Number(league.activeBids[key] ?? player.currentPrice ?? cat.base);
+        const previousPrice = Number(league.activeBids[key] ?? player.currentPrice ?? cat.base) || 0;
         const newPrice = typeof delta === 'number' && Number.isFinite(delta) ? previousPrice + delta : Number(price);
-        if (!Number.isFinite(newPrice) || newPrice < Number(cat.base) || newPrice === previousPrice) return;
+        if (!Number.isFinite(newPrice) || newPrice === previousPrice) return;
+        if (newPrice < Number(cat.base)) {
+            socket.emit('admin:toast', { msg: `Cannot decrease bid below base price (৳${cat.base})` });
+            return;
+        }
         const action = newPrice > previousPrice ? 'increased' : 'decreased';
         const currentBidder = league.activeBidders[key] || null;
-        const team = league.teams.find(t => t.id === currentBidder);
+        const team = (league.teams || []).find(t => t.id === currentBidder);
         const bidText = `Admin ${action} the bid to \u09f3${newPrice}`;
         const bid = { category, name, price:newPrice, previousPrice, highBidderId:currentBidder, teamId:currentBidder, teamName:team?.name || 'Admin', isAdjustment:true, actor:'admin', action, bidText, adjustmentText:bidText };
         league.activeBids[key] = newPrice;
         player.currentPrice = newPrice; player.adminAdjusted = true; player.lastBidEvent = bid;
+        if (hostId && hostId.toLowerCase() === 'admin' && league !== STATE) {
+            if (!STATE.activeBids) STATE.activeBids = {};
+            STATE.activeBids[key] = newPrice;
+            if (STATE.currentActivePlayer && STATE.currentActivePlayer.category === category && STATE.currentActivePlayer.name === name) {
+                STATE.currentActivePlayer.currentPrice = newPrice;
+                STATE.currentActivePlayer.adminAdjusted = true;
+                STATE.currentActivePlayer.lastBidEvent = bid;
+            }
+        }
         if (league.biddingActive && !getHostTimer(hostId).paused) startHostTimer(hostId, 30);
         io.to(`host:${hostId.toLowerCase()}`).emit('player:bid', bid);
         immediateSaveToFirebase();
@@ -1677,27 +1736,51 @@ io.on('connection', (socket) => {
         if(socket.data.role!=='team'||!Array.isArray(names)||names.length>500)return;
         const league=getLeague(socket.data.hostId);if(!league.categories.some(c=>c.id===category))return;
         const players=league.playersSnapshot[category] ||= [];const existing=new Set(players.map(p=>p.name.toLowerCase()));let count=0;
-        for(const name of names){if(typeof name!=='string'||!name.trim()||name.length>100)continue;const cleaned=name.trim();if(existing.has(cleaned.toLowerCase()))continue;players.push({name:cleaned,image:'',submittedBy:socket.data.teamId});existing.add(cleaned.toLowerCase());count++;}
+        for(const name of names){if(typeof name!=='string'||!name.trim()||name.length>100)continue;const cleaned=name.trim();if(existing.has(cleaned.toLowerCase()))continue;players.push({name:cleaned,image:'',positions:[],submittedBy:socket.data.teamId});existing.add(cleaned.toLowerCase());count++;}
         await immediateSaveToFirebase();broadcastLeagueUpdate(socket.data.hostId,league);socket.emit('team:database_saved',{count});
     });
-    socket.on('players:save', async ({ category, players }) => {
-        if (!category || !Array.isArray(players)) return;
+    socket.on('players:save', async ({ category, players } = {}) => {
+        if (typeof category !== 'string' || !Array.isArray(players) || players.length > 500) return;
         const hostId = socket.data.hostId || 'admin';
         const targetLeague = getLeague(hostId);
+        const catObj = (targetLeague.categories || []).find(c => c.id === category);
+        if (!catObj) return;
+
+        const sanitizedPlayers = [];
+        const seenNames = new Set();
+        for (const p of players) {
+            if (!p || typeof p.name !== 'string') continue;
+            const cleanName = p.name.trim().slice(0, 100);
+            if (!cleanName || seenNames.has(cleanName.toLowerCase())) continue;
+            seenNames.add(cleanName.toLowerCase());
+            const parsedPrice = Number(p.price);
+            sanitizedPlayers.push({
+                name: cleanName,
+                price: Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : (Number(catObj.base) || 0),
+                image: sanitizeImageUrl(p.image) || null,
+                positions: normalizePlayerPositions(p.positions ?? p.position),
+                ...(p.submittedBy ? { submittedBy: String(p.submittedBy).slice(0, 40) } : {})
+            });
+        }
 
         if (!targetLeague.playersSnapshot) targetLeague.playersSnapshot = {};
-        targetLeague.playersSnapshot[category] = players;
+        targetLeague.playersSnapshot[category] = sanitizedPlayers;
         targetLeague.lotteryQueue = (targetLeague.lotteryQueue || []).map(qp => {
             if (qp.category !== category) return qp;
-            const updated = players.find(p => p.name === qp.name);
-            return updated ? { ...qp, image: updated.image, name: updated.name, base: qp.base } : qp;
+            const updated = sanitizedPlayers.find(p => p.name === qp.name);
+            return updated ? { ...qp, image: updated.image, name: updated.name, positions: updated.positions, base: qp.base } : qp;
         });
 
         if (targetLeague.currentActivePlayer && targetLeague.currentActivePlayer.category === category) {
-            const updatedActive = players.find(p => p.name === targetLeague.currentActivePlayer.name);
+            const updatedActive = sanitizedPlayers.find(p => p.name === targetLeague.currentActivePlayer.name);
             if (updatedActive) {
-                targetLeague.currentActivePlayer = { ...targetLeague.currentActivePlayer, ...updatedActive, image: updatedActive.image || targetLeague.currentActivePlayer.image };
-                io.to(`host:${hostId.toLowerCase()}`).emit('popup:update_image', { imageUrl: targetLeague.currentActivePlayer.image });
+                targetLeague.currentActivePlayer = {
+                    ...targetLeague.currentActivePlayer,
+                    ...updatedActive,
+                    image: updatedActive.image || targetLeague.currentActivePlayer.image,
+                    positions: updatedActive.positions
+                };
+                io.to(`host:${hostId.toLowerCase()}`).emit('popup:update_image', { imageUrl: targetLeague.currentActivePlayer.image, positions: targetLeague.currentActivePlayer.positions });
             }
         }
 
@@ -1873,7 +1956,8 @@ io.on('connection', (socket) => {
         }
         if (newConfig.impactAmount !== undefined) {
             if (!targetLeague.config) targetLeague.config = {};
-            targetLeague.config.impactAmount = Number(newConfig.impactAmount) || 0;
+            const parsedImpact = Number(newConfig.impactAmount);
+            targetLeague.config.impactAmount = (Number.isFinite(parsedImpact) && parsedImpact > 0) ? parsedImpact : 0;
             if (hostId.toLowerCase() === 'admin') {
                 if (!STATE.config) STATE.config = {};
                 STATE.config.impactAmount = targetLeague.config.impactAmount;
@@ -1885,8 +1969,14 @@ io.on('connection', (socket) => {
                 STATE.categories = targetLeague.categories;
             }
         }
-        if (newConfig.previousOwners !== undefined) {
-            targetLeague.previousOwners = newConfig.previousOwners;
+        if (newConfig.previousOwners !== undefined && newConfig.previousOwners && typeof newConfig.previousOwners === 'object' && !Array.isArray(newConfig.previousOwners)) {
+            const cleanOwners = {};
+            Object.entries(newConfig.previousOwners).forEach(([k, v]) => {
+                if (typeof k === 'string' && typeof v === 'string' && k.trim() && v.trim()) {
+                    cleanOwners[k] = v.trim();
+                }
+            });
+            targetLeague.previousOwners = cleanOwners;
             if (hostId.toLowerCase() === 'admin') {
                 STATE.previousOwners = targetLeague.previousOwners;
             }

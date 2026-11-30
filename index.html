@@ -2128,6 +2128,25 @@ function sanitizeImageUrl(url) {
   return '';
 }
 
+const DEFAULT_PLAYER_FIGURE = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">` +
+  `<defs>` +
+  `<radialGradient id="bg" cx="50%" cy="38%" r="68%">` +
+  `<stop offset="0%" stop-color="#132c4c"/>` +
+  `<stop offset="100%" stop-color="#06111f"/>` +
+  `</radialGradient>` +
+  `<linearGradient id="fig" x1="0%" y1="0%" x2="0%" y2="100%">` +
+  `<stop offset="0%" stop-color="#5d84b0"/>` +
+  `<stop offset="100%" stop-color="#2a4566"/>` +
+  `</linearGradient>` +
+  `</defs>` +
+  `<rect width="400" height="300" fill="url(#bg)"/>` +
+  `<circle cx="200" cy="148" r="96" fill="none" stroke="rgba(71,233,255,0.16)" stroke-width="1.5"/>` +
+  `<circle cx="200" cy="108" r="34" fill="url(#fig)" stroke="rgba(148,197,255,0.38)" stroke-width="2"/>` +
+  `<path d="M134 226c0-36.5 29.5-62 66-62s66 25.5 66 62v10H134v-10z" fill="url(#fig)" stroke="rgba(148,197,255,0.38)" stroke-width="2"/>` +
+  `</svg>`
+);
+
 function normalizePlayerPositions(raw) {
   const items = Array.isArray(raw) ? raw : (typeof raw === 'string' ? [raw] : []);
   const result = [];
@@ -2959,7 +2978,7 @@ socket.on('popup:open', player => {
   const playerLoader = document.getElementById('livePlayerLoader');
   const body = document.getElementById('livePlayerBody');
   const revealToken = ++liveRevealToken;
-  const imageUrl = sanitizeImageUrl(player.image) || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=800&auto=format&fit=crop';
+  const imageUrl = sanitizeImageUrl(player.image) || DEFAULT_PLAYER_FIGURE;
   let revealCodeEl = document.getElementById('liveRevealCode');
   resetLiveRevealUI(reveal, revealCodeEl);
   revealCodeEl = document.getElementById('liveRevealCode');
@@ -2972,7 +2991,12 @@ socket.on('popup:open', player => {
   document.getElementById('popupName').textContent = player.name;
   document.getElementById('popupCat').textContent = player.category;
   renderPopupPositions(player);
-  document.getElementById('popupImg').src = imageUrl;
+  const popupImgEl = document.getElementById('popupImg');
+  popupImgEl.onerror = () => {
+    popupImgEl.onerror = null;
+    popupImgEl.src = DEFAULT_PLAYER_FIGURE;
+  };
+  popupImgEl.src = imageUrl;
   const imageReady = preloadImage(imageUrl);
   if (isQueuedReveal) {
     playQueuedPlayerReveal(player, { reveal, revealCodeEl, playerLoader, body, idleState, photoFrame, revealToken, imageReady });
@@ -3015,7 +3039,11 @@ socket.on('popup:close', () => {
 });
 socket.on('popup:update_image', data => {
   const safeImg = sanitizeImageUrl(data?.imageUrl);
-  if (safeImg) document.getElementById('popupImg').src = safeImg;
+  const popupImgEl = document.getElementById('popupImg');
+  if (popupImgEl) {
+    popupImgEl.onerror = () => { popupImgEl.onerror = null; popupImgEl.src = DEFAULT_PLAYER_FIGURE; };
+    popupImgEl.src = safeImg || DEFAULT_PLAYER_FIGURE;
+  }
   if (data && Array.isArray(data.positions) && activePlayer) {
     activePlayer.positions = normalizePlayerPositions(data.positions);
     renderPopupPositions(activePlayer);
@@ -3518,7 +3546,7 @@ function renderScoreboards() {
 
 function makeTileHTML(player, catId, price, isDirect, isRTM, soldToName) {
   const isSold = soldToName !== null;
-  const img = sanitizeImageUrl(player.image) || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=400&auto=format&fit=crop';
+  const img = sanitizeImageUrl(player.image) || DEFAULT_PLAYER_FIGURE;
   const key = `${catId}:${player.name}`;
   const positions = normalizePlayerPositions(player.positions || player.position || []);
   const positionsHtml = positions.length
@@ -3545,7 +3573,7 @@ function makeTileHTML(player, catId, price, isDirect, isRTM, soldToName) {
   }
   return `<div class="player-tile" data-name="${escapeHTML(player.name)}" data-price="${price}" style="${isSold ? 'opacity:0.75' : ''}">
     <div class="player-img-h" style="position:relative;height:140px;background:#0d1117;overflow:hidden">
-      <img src="${escapeHTML(img)}" style="width:100%;height:100%;object-fit:cover;opacity:0.75;transition:transform 0.4s,opacity 0.3s" onmouseover="this.style.transform='scale(1.05)';this.style.opacity='0.9'" onmouseout="this.style.transform='';this.style.opacity='0.75'">
+      <img src="${escapeHTML(img)}" onerror="this.onerror=null;this.src=DEFAULT_PLAYER_FIGURE;" style="width:100%;height:100%;object-fit:cover;opacity:0.75;transition:transform 0.4s,opacity 0.3s" onmouseover="this.style.transform='scale(1.05)';this.style.opacity='0.9'" onmouseout="this.style.transform='';this.style.opacity='0.75'">
       <div style="position:absolute;inset:0;background:linear-gradient(to top,#060910 0%,transparent 60%)"></div>
       <span class="chip chip-cyan" style="position:absolute;top:8px;left:8px;z-index:5">${escapeHTML(catId)}</span>
       ${badge}
@@ -3932,7 +3960,7 @@ function renderImportPlayerList() {
   }
 
   players.forEach(p => {
-    const img = sanitizeImageUrl(p.image) || 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=200&auto=format&fit=crop';
+    const img = sanitizeImageUrl(p.image) || DEFAULT_PLAYER_FIGURE;
     const playerKey = getImportPlayerKey(p.catId, p.name);
     const positions = normalizePlayerPositions(p.positions || p.position || []);
     const posPills = positions.map(pos => `<span class="player-position-pill">${escapeHTML(pos)}</span>`).join('');
@@ -3948,7 +3976,7 @@ function renderImportPlayerList() {
     item.style.cursor = lockedToOtherTeam ? 'not-allowed' : 'pointer';
     item.style.opacity = lockedToOtherTeam ? '0.45' : '1';
     item.innerHTML = `<input type="checkbox" class="import-checkbox" data-name="${escapeHTML(p.name)}" data-cat="${escapeHTML(p.catId)}" ${importSelectedPlayers.has(playerKey) ? 'checked' : ''} ${lockedToOtherTeam ? 'disabled' : ''} onchange="toggleImportPlayerSelection(this)">
-      <img class="pi-img" src="${escapeHTML(img)}" alt="">
+      <img class="pi-img" src="${escapeHTML(img)}" onerror="this.onerror=null;this.src=DEFAULT_PLAYER_FIGURE;" alt="">
       <div class="pi-info">
         <div class="pi-name word-break">${escapeHTML(p.name)}</div>
         <div class="pi-meta"><span class="chip chip-cyan" style="font-size:8px;padding:1px 6px">${escapeHTML(p.catId)}</span> ${posPills} ${badgeHtml}</div>

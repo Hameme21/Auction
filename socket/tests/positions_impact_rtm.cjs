@@ -145,8 +145,10 @@ async function stop() {
   await adminPage.getByRole('button', { name: 'Save Player', exact: true }).click();
   await p;
 
-  // Verify tiles show positions and no XSS executed
+  // Verify tiles show positions, human figure fallback (no external stock photo), and no XSS executed
   assert.equal(await adminPage.evaluate(() => window.__xss), undefined);
+  const tileImgSrc = await adminPage.locator('.player-tile img').first().getAttribute('src');
+  assert.match(tileImgSrc, /^data:image\/svg\+xml/);
   const tilePills = await adminPage.locator('.player-tile').first().locator('.player-position-pill').allTextContents();
   assert.deepEqual(tilePills.map(s => s.toUpperCase()), ['STRIKER', 'CAM', 'CENTER FORWARD']);
 
@@ -170,7 +172,10 @@ async function stop() {
   adminSock.emit('admin:select_player', { category: 'CAT_BAT', name: playerName, base: 50, currentPrice: 50 });
   await Promise.all([popA, popB]);
 
-  // Verify live popup displays all 3 positions
+  // Verify live popup displays all 3 positions and human figure fallback image
+  const popupImgSrc = await teamAPage.locator('#popupImg').getAttribute('src');
+  assert.match(popupImgSrc, /^data:image\/svg\+xml/);
+  assert.equal(await teamAPage.evaluate(() => document.getElementById('popupImg').complete && document.getElementById('popupImg').naturalWidth > 0), true);
   const popupPillsA = await teamAPage.locator('#popupPositions .live-position-pill').allTextContents();
   assert.deepEqual(popupPillsA.map(s => s.toUpperCase()), ['STRIKER', 'CAM', 'CENTER FORWARD']);
 

@@ -4157,24 +4157,64 @@ function readCardPositionLimits(card, fallbackLimits = null) {
   });
 }
 
+function collectTeamsFromConfigDOM() {
+  const rows = [...document.querySelectorAll('#teamsConfigContainer .team-config-card')];
+  if (rows.some(r => !r.querySelector('.t-id').value.trim() || !r.querySelector('.t-name').value.trim() || !r.querySelector('.t-pass').value.trim() || Number(r.querySelector('.t-purse').value) < 0)) {
+    return { error: 'Every team needs an ID, name, password, and valid purse', teams: [] };
+  }
+  if (new Set(rows.map(r => r.querySelector('.t-id').value.trim().toUpperCase())).size !== rows.length) {
+    return { error: 'Team IDs must be unique', teams: [] };
+  }
+  const teams = [];
+  rows.forEach(r => {
+    const id = r.querySelector('.t-id').value.trim();
+    const name = r.querySelector('.t-name').value.trim();
+    if (id && name) {
+      const existing = STATE.teams.find(t => t.id === id);
+      const positionLimits = readCardPositionLimits(r, existing?.positionLimits);
+      const teamPayload = {
+        id,
+        name,
+        password: r.querySelector('.t-pass').value.trim(),
+        purse: Number(r.querySelector('.t-purse').value),
+        logo: r.querySelector('.logo-drop-zone img')?.src || null,
+        captainName: r.querySelector('.t-captain-name')?.value.trim() || '',
+        captainPhoto: r.querySelector('.captain-photo-drop img')?.src || null
+      };
+      if (positionLimits) teamPayload.positionLimits = positionLimits;
+      teams.push(teamPayload);
+    }
+  });
+  return { error: teams.length ? null : '⚠️ No teams configured', teams };
+}
+
 window.applyDefaultFootballQuotas = () => {
-  const defaults = {
-    Forward: document.getElementById('defQuotaForward')?.value ?? '',
-    Midfield: document.getElementById('defQuotaMidfield')?.value ?? '',
-    Defense: document.getElementById('defQuotaDefense')?.value ?? '',
-    'Goal Keeper': document.getElementById('defQuotaGK')?.value ?? ''
-  };
-  document.querySelectorAll('#teamsConfigContainer .team-config-card').forEach(card => {
+  const defaults = sanitizePositionLimits({
+    Forward: document.getElementById('defaultQuotaForward')?.value ?? '',
+    Midfield: document.getElementById('defaultQuotaMidfield')?.value ?? '',
+    Defense: document.getElementById('defaultQuotaDefense')?.value ?? '',
+    'Goal Keeper': document.getElementById('defaultQuotaGK')?.value ?? ''
+  });
+  const toInputVal = (v) => (v === null || v === undefined ? '' : String(v));
+  const cards = document.querySelectorAll('#teamsConfigContainer .team-config-card');
+  if (!cards.length) return showToast('⚠️ Add at least one team first');
+  cards.forEach(card => {
     const f = card.querySelector('.t-limit-forward');
     const m = card.querySelector('.t-limit-midfield');
     const d = card.querySelector('.t-limit-defense');
     const g = card.querySelector('.t-limit-gk');
-    if (f) f.value = defaults.Forward;
-    if (m) m.value = defaults.Midfield;
-    if (d) d.value = defaults.Defense;
-    if (g) g.value = defaults['Goal Keeper'];
+    if (f) f.value = toInputVal(defaults.Forward);
+    if (m) m.value = toInputVal(defaults.Midfield);
+    if (d) d.value = toInputVal(defaults.Defense);
+    if (g) g.value = toInputVal(defaults['Goal Keeper']);
   });
-  showToast('Applied default Football quotas to team cards. Click Sync Team DB to save.');
+  const collected = collectTeamsFromConfigDOM();
+  if (!collected.error && collected.teams.length) {
+    socket.emit('admin:updateConfig', { teams: collected.teams });
+    showToast('✅ Applied Football position quotas to all teams & synced!');
+  } else {
+    showToast('Applied Football quotas to team cards. Complete team fields and click Sync Team DB to save.');
+  }
 };
 
 function renderTeamConfigTable() {
@@ -4839,31 +4879,10 @@ window.resetTeam = (tid) => {
 document.getElementById('clearLog').onclick = () => document.getElementById('log').innerHTML = '';
 
 document.getElementById('btnSaveTeams').onclick = () => {
-  const rows=[...document.querySelectorAll('#teamsConfigContainer .team-config-card')];
-  if(rows.some(r=>!r.querySelector('.t-id').value.trim()||!r.querySelector('.t-name').value.trim()||!r.querySelector('.t-pass').value.trim()||Number(r.querySelector('.t-purse').value)<0))return showToast('Every team needs an ID, name, password, and valid purse');
-  if(new Set(rows.map(r=>r.querySelector('.t-id').value.trim().toUpperCase())).size!==rows.length)return showToast('Team IDs must be unique');
-  const teams = [];
-  document.querySelectorAll('#teamsConfigContainer .team-config-card').forEach(r => {
-    const id = r.querySelector('.t-id').value.trim();
-    const name = r.querySelector('.t-name').value.trim();
-    if (id && name) {
-      const existing = STATE.teams.find(t => t.id === id);
-      const positionLimits = readCardPositionLimits(r, existing?.positionLimits);
-      const teamPayload = {
-        id,
-        name,
-        password: r.querySelector('.t-pass').value.trim(),
-        purse: Number(r.querySelector('.t-purse').value),
-        logo: r.querySelector('.logo-drop-zone img')?.src || null,
-        captainName: r.querySelector('.t-captain-name')?.value.trim() || '',
-        captainPhoto: r.querySelector('.captain-photo-drop img')?.src || null
-      };
-      if (positionLimits) teamPayload.positionLimits = positionLimits;
-      teams.push(teamPayload);
-    }
-  });
-  if (!teams.length) return showToast('⚠️ No teams configured');
-  socket.emit('admin:updateConfig', { teams }); showToast('Network Synchronization Complete!');
+  const collected = collectTeamsFromConfigDOM();
+  if (collected.error) return showToast(collected.error);
+  socket.emit('admin:updateConfig', { teams: collected.teams });
+  showToast('Network Synchronization Complete!');
 };
 document.getElementById('btnResetSystem').onclick = () => { if (confirm('⚠️ FULL SYSTEM WIPE?')) socket.emit('admin:resetAll'); };
 

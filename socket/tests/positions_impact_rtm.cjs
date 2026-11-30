@@ -350,6 +350,29 @@ async function stop() {
   await fbAdminPage.waitForFunction(() => !document.getElementById('footballDefaultQuotaBar').classList.contains('hidden'));
   assert.equal(await fbAdminPage.locator('.team-config-card .t-limit-gk').first().inputValue(), '1');
 
+  // Test "Apply to All Teams" bar updates every team card input and syncs to state
+  await fbAdminPage.locator('#defaultQuotaForward').fill('3');
+  await fbAdminPage.locator('#defaultQuotaMidfield').fill('4');
+  await fbAdminPage.locator('#defaultQuotaDefense').fill('3');
+  await fbAdminPage.locator('#defaultQuotaGK').fill('1');
+  p = event(fbAdmin, 'state:updated');
+  await fbAdminPage.locator('#footballDefaultQuotaBar button', { hasText: 'Apply to All Teams' }).click();
+  const afterApplyAll = await p;
+  assert.equal(await fbAdminPage.locator('.team-config-card .t-limit-forward').nth(0).inputValue(), '3');
+  assert.equal(await fbAdminPage.locator('.team-config-card .t-limit-forward').nth(1).inputValue(), '3');
+  assert.equal(await fbAdminPage.locator('.team-config-card .t-limit-midfield').nth(1).inputValue(), '4');
+  assert.equal(await fbAdminPage.locator('.team-config-card .t-limit-defense').nth(0).inputValue(), '3');
+  assert.equal(await fbAdminPage.locator('.team-config-card .t-limit-gk').nth(1).inputValue(), '1');
+  assert.deepEqual(afterApplyAll.teams.find(t => t.id === 'BETA').positionLimits, { Forward: 3, Midfield: 4, Defense: 3, 'Goal Keeper': 1 });
+
+  // Customize Beta FC Goal Keeper back to 2 and Sync Team DB
+  await fbAdminPage.locator('.team-config-card .t-limit-gk').nth(1).fill('2');
+  p = event(fbAdmin, 'state:updated');
+  await fbAdminPage.locator('#btnSaveTeams').click();
+  const afterCustomSync = await p;
+  assert.equal(afterCustomSync.teams.find(t => t.id === 'ALPH').positionLimits['Goal Keeper'], 1);
+  assert.equal(afterCustomSync.teams.find(t => t.id === 'BETA').positionLimits['Goal Keeper'], 2);
+
   // Verify Player Edit opens 4 Football position buttons instead of free-text input
   await fbAdminPage.evaluate(() => showSection('sectionPlayerDatabase'));
   await fbAdminPage.evaluate(() => openPlayerEdit('TIER_1'));

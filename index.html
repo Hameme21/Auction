@@ -1822,9 +1822,9 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
             <div><label for="defaultQuotaGK">Goal Keeper</label><input id="defaultQuotaGK" type="number" min="0" placeholder="Unlimited" style="margin:0;padding:7px 10px;font-size:13px"></div>
           </div>
         </div>
+        <div id="teamsConfigContainer" style="margin-bottom:20px;padding:2px"></div>
         <div class="glass" style="padding:20px;margin-bottom:20px"><h3 style="font-size:23px;margin-bottom:12px">Room access</h3><p id="roomAccessInfo" class="mono" style="color:var(--muted);margin-bottom:12px"></p><label for="updateViewerPassword">New viewer password (optional)</label><input id="updateViewerPassword" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 digits; leave empty to reset to 1234"><p style="color:var(--muted);font-size:12px;margin-bottom:12px">Viewer passwords are 4 digits. An empty value resets the password to <strong>1234</strong>.</p><button class="ghost" onclick="saveViewerPassword()">Update viewer password</button><button class="ghost" onclick="copyRoomLink()" style="margin-left:8px">Copy room link</button></div>
-              <div class="delete-tournament-card"><h3 style="font-size:24px">Delete tournament</h3><p>Permanently remove this tournament and all of its auction data.</p><button type="button" class="red" onclick="openDeleteTournament()">Delete tournament</button></div>
-              <div id="teamsConfigContainer" style="max-height:70vh;overflow-y:auto;padding:2px"></div>
+        <div class="delete-tournament-card"><h3 style="font-size:24px">Delete tournament</h3><p>Permanently remove this tournament and all of its auction data.</p><button type="button" class="red" onclick="openDeleteTournament()">Delete tournament</button></div>
       </div>
     </div>
 
@@ -4188,25 +4188,34 @@ function collectTeamsFromConfigDOM() {
   return { error: teams.length ? null : '⚠️ No teams configured', teams };
 }
 
-window.applyDefaultFootballQuotas = () => {
-  const defaults = sanitizePositionLimits({
+function getDefaultBarFootballQuotas() {
+  return sanitizePositionLimits({
     Forward: document.getElementById('defaultQuotaForward')?.value ?? '',
     Midfield: document.getElementById('defaultQuotaMidfield')?.value ?? '',
     Defense: document.getElementById('defaultQuotaDefense')?.value ?? '',
     'Goal Keeper': document.getElementById('defaultQuotaGK')?.value ?? ''
   });
+}
+
+window.applyDefaultFootballQuotas = () => {
+  const defaults = getDefaultBarFootballQuotas();
   const toInputVal = (v) => (v === null || v === undefined ? '' : String(v));
-  const cards = document.querySelectorAll('#teamsConfigContainer .team-config-card');
+  const cards = [...document.querySelectorAll('#teamsConfigContainer .team-config-card')];
   if (!cards.length) return showToast('⚠️ Add at least one team first');
-  cards.forEach(card => {
-    const f = card.querySelector('.t-limit-forward');
-    const m = card.querySelector('.t-limit-midfield');
-    const d = card.querySelector('.t-limit-defense');
-    const g = card.querySelector('.t-limit-gk');
-    if (f) f.value = toInputVal(defaults.Forward);
-    if (m) m.value = toInputVal(defaults.Midfield);
-    if (d) d.value = toInputVal(defaults.Defense);
-    if (g) g.value = toInputVal(defaults['Goal Keeper']);
+  cards.forEach((card, idx) => {
+    const setField = (selector, val) => {
+      const el = card.querySelector(selector);
+      if (!el) return;
+      el.value = toInputVal(val);
+      el.setAttribute('value', toInputVal(val));
+    };
+    setField('.t-limit-forward', defaults.Forward);
+    setField('.t-limit-midfield', defaults.Midfield);
+    setField('.t-limit-defense', defaults.Defense);
+    setField('.t-limit-gk', defaults['Goal Keeper']);
+    const id = card.querySelector('.t-id')?.value.trim();
+    const stateTeam = (id && STATE.teams.find(t => t.id === id)) || STATE.teams[idx];
+    if (stateTeam) stateTeam.positionLimits = { ...defaults };
   });
   const collected = collectTeamsFromConfigDOM();
   if (!collected.error && collected.teams.length) {
@@ -4568,7 +4577,8 @@ window.addTeamInputRow = () => {
     current.push(teamObj);
   });
   STATE.teams = current;
-  STATE.teams.push({ id: '', name: '', password: '', purse: 500, logo: null, captainName: '', captainPhoto: null, positionLimits: {} });
+  const newTeamLimits = getCurrentSport() === 'football' ? getDefaultBarFootballQuotas() : {};
+  STATE.teams.push({ id: '', name: '', password: '', purse: 500, logo: null, captainName: '', captainPhoto: null, positionLimits: newTeamLimits });
   renderTeamConfigTable();
 };
 

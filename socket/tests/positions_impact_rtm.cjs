@@ -1234,6 +1234,61 @@ async function stop() {
   assert.equal(autoSoldEv.payload.price, 50);
   assert.match(autoToastEv.msg, /AUTO-SOLD: Mid 4 to Blue/i);
 
+  // Case 17: Football player reset + team reset + bulk "Reset Acquired Players" keep custom purse & clear quotas/bids cleanly
+  await capAdminPage.evaluate(() => showSection('sectionPlayerDatabase'));
+  await capAdminPage.waitForSelector('#playersList-MID_4 .player-tile[data-name="Mid 4"] .btn-reset-player');
+
+  // 17A: Reset single acquired player Mid 4 -> Blue refunded 950 -> 1000, MID 0/4, activeBids/soldPrices cleared, can be re-sold cleanly
+  capAdminPage.once('dialog', d => d.accept());
+  await Promise.all([
+    capAdminPage.waitForFunction(() => {
+      const blu = STATE.teams.find(t => t.id === 'BLU');
+      return blu && blu.purse === 1000 && !(STATE.soldPrices && STATE.soldPrices['MID_4:Mid 4'] !== undefined) && !(STATE.activeBids && STATE.activeBids['MID_4:Mid 4'] !== undefined) && (STATE.teams || []).every(t => !(t.purchases?.MID_4 || []).includes('Mid 4'));
+    }),
+    capAdminPage.locator('#playersList-MID_4 .player-tile[data-name="Mid 4"] .btn-reset-player').click()
+  ]);
+
+  // Re-auction Mid 4 cleanly after resetting -> Blue auto-wins at 50 again
+  p = event(capAdmin, 'popup:open');
+  capAdmin.emit('admin:select_player', { category: 'MID_4', name: 'Mid 4', base: 50, currentPrice: 50 });
+  await p;
+  capAdmin.emit('admin:start_bidding');
+  const reSoldP = event(capAdmin, 'player:sold');
+  bluSock.emit('player:bid', { category: 'MID_4', name: 'Mid 4', price: 50, teamId: 'BLU' });
+  const reSoldEv = await reSoldP;
+  assert.equal(reSoldEv.payload.name, 'Mid 4');
+  assert.equal(reSoldEv.payload.teamId, 'BLU');
+  assert.equal(reSoldEv.payload.price, 50);
+
+  // 17B: Reset single team RED -> keeps initialPurse 1000 (NOT 500) and clears Mid 1 soldPrices/activeBids
+  p = event(capAdmin, 'state:updated');
+  capAdmin.emit('admin:resetTeam', { teamId: 'RED' });
+  const afterResetRed = await p;
+  const resetRedTeam = afterResetRed.teams.find(t => t.id === 'RED');
+  assert.equal(resetRedTeam.purse, 1000);
+  assert.deepEqual(resetRedTeam.purchases, {});
+  assert.equal(afterResetRed.soldPrices['MID_4:Mid 1'], undefined);
+
+  // 17C: Bulk "Reset Acquired Players" in Player DB + non-admin auth check
+  p = event(redSock, 'auth:team_error');
+  redSock.emit('admin:resetAcquiredPlayers');
+  await p;
+
+  await capAdminPage.waitForSelector('#btnResetAcquiredDB');
+  capAdminPage.once('dialog', d => d.accept());
+  await Promise.all([
+    capAdminPage.waitForFunction(() =>
+      STATE.teams.length === 4 &&
+      STATE.teams.every(t => t.purse === 1000 && Object.keys(t.purchases || {}).length === 0) &&
+      Object.keys(STATE.soldPrices || {}).length === 0 &&
+      Object.keys(STATE.activeBids || {}).length === 0 &&
+      (STATE.playersSnapshot?.MID_4 || []).length === 4
+    ),
+    capAdminPage.locator('#btnResetAcquiredDB').click()
+  ]);
+  const redQuotaAfterReset = await redPage.locator('#auctionScoreboard .score-tile[data-team-id="RED"] .football-quota-pills').textContent();
+  assert.equal(redQuotaAfterReset.includes('MID 0/4'), true);
+
   assert.deepEqual(pageErrors, []);
   console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Editable Category Base/Step, Remove Captain & Player Photos, Dual Live Bidding Lotteries (Whole DB + Category-Wise), Jersey Numbers in Player DB & Figure SVG, Flying Player-to-Team Transfer Animation, optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
 })().catch(e => {

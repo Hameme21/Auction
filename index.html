@@ -1842,7 +1842,10 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
     <div id="sectionPlayerDatabase" class="hidden" style="display:flex;flex-direction:column;gap:16px">
       <div id="adminPlayerDatabaseConfig" class="hidden glass" style="padding:18px;display:flex;flex-direction:column;gap:16px">
         <div>
-          <div style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.15em;margin-bottom:14px">Tier Configurations</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+            <div style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.15em">Tier Configurations</div>
+            <button type="button" id="btnResetAcquiredDB" class="ghost small" style="color:var(--amber);border-color:rgba(245,158,11,0.35);font-size:11px" onclick="resetAcquiredPlayers()">↺ Reset Acquired Players</button>
+          </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end" class="cat-config-row">
             <div style="flex:1;min-width:140px"><label for="newCatId">Category Name</label><input id="newCatId" placeholder="e.g. PLATINUM" style="margin-bottom:0"></div>
             <div style="width:100px"><label for="newCatBase">Base ৳</label><input id="newCatBase" type="number" placeholder="Base" style="margin-bottom:0"></div>
@@ -1886,6 +1889,7 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
               <input id="configImpact" type="number" min="0" placeholder="Optional" style="width:92px;margin:0;padding:6px 10px;font-size:13px">
               <button class="ghost small" onclick="saveGlobalConfig()" style="color:var(--accent-2);border-color:rgba(120,183,255,0.28)">Save</button>
             </div>
+            <button type="button" id="btnResetAcquiredTeams" class="ghost small" style="color:var(--amber);border-color:rgba(245,158,11,0.35);font-size:11px" onclick="resetAcquiredPlayers()">↺ Reset Acquired Players</button>
             <button id="btnSaveTeams" class="green" style="padding:10px 20px;font-family:var(--font-display);letter-spacing:0.04em">Sync Team DB ›</button>
           </div>
         </div>
@@ -4838,11 +4842,12 @@ function renderDatabase() {
           actionsWrap.appendChild(editBtn);
           if (soldToName) {
             const resetBtn = document.createElement('button');
-            resetBtn.title = 'Reset';
+            resetBtn.title = 'Reset player back to Available';
+            resetBtn.className = 'btn-reset-player';
             resetBtn.textContent = '↺';
-            resetBtn.style.cssText = 'width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,0.5);border:1px solid rgba(255,255,255,0.1);font-size:11px;padding:0;display:flex;align-items:center;justify-content:center';
-            resetBtn.onmouseover = () => { resetBtn.style.background = 'var(--amber)'; };
-            resetBtn.onmouseout = () => { resetBtn.style.background = 'rgba(0,0,0,0.5)'; };
+            resetBtn.style.cssText = 'width:26px;height:26px;border-radius:50%;background:rgba(245,158,11,0.22);border:1px solid rgba(245,158,11,0.5);color:#fbbf24;font-size:12px;font-weight:700;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer';
+            resetBtn.onmouseover = () => { resetBtn.style.background = 'var(--amber)'; resetBtn.style.color = '#060910'; };
+            resetBtn.onmouseout = () => { resetBtn.style.background = 'rgba(245,158,11,0.22)'; resetBtn.style.color = '#fbbf24'; };
             resetBtn.onclick = (e) => { e.stopPropagation(); resetPlayer(cat.id, p.name); };
             actionsWrap.appendChild(resetBtn);
           }
@@ -5612,6 +5617,15 @@ window.savePlayerEdit = () => {
 window.clearCat = (id) => { if (confirm('Drop player list?')) socket.emit('players:clear', { category: id }); };
 window.deleteCat = (id) => { if (confirm('Delete category?')) socket.emit('admin:deleteCategory', { id }); };
 window.resetPlayer = (c, n) => { if (confirm('Reset player bidding history?')) socket.emit('admin:resetPlayer', { category: c, name: n }); };
+window.resetAcquiredPlayers = () => {
+  if (CURRENT_USER.role !== 'admin') return;
+  const totalAcquired = (STATE.teams || []).reduce((sum, t) => sum + getAllTeamPurchases(t).length, 0);
+  const msg = totalAcquired > 0
+    ? `Reset all ${totalAcquired} acquired player${totalAcquired === 1 ? '' : 's'} back to Available and refund team purses?\n(All players, categories, and team settings stay intact.)`
+    : 'Clear active auction bids and sale flags?';
+  if (!confirm(msg)) return;
+  socket.emit('admin:resetAcquiredPlayers');
+};
 
 document.getElementById('btnAddCat').onclick = () => {
   const id = document.getElementById('newCatId').value.trim().toUpperCase();

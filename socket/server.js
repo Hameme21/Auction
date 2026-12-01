@@ -2167,46 +2167,174 @@ io.on('connection', (socket) => {
         }
     });
 
+    function getTeamSpentAmount(league, team, filterCatId = null) {
+        if (!league || !team) return 0;
+        let total = 0;
+        getAllTeamPurchases(team).forEach(({ cat, name }) => {
+            if (filterCatId && cat !== filterCatId) return;
+            const key = `${cat}:${name}`;
+            const catObj = (league.categories || []).find(c => c.id === cat);
+            const fallbackBase = Math.max(0, Number(catObj?.base) || 0);
+            const hasSold = league.soldPrices && league.soldPrices[key] !== undefined && league.soldPrices[key] !== null;
+            total += hasSold ? (Number(league.soldPrices[key]) || 0) : fallbackBase;
+        });
+        return total;
+    }
+
+    function clearKeysForCategoryOrPlayer(league, catId, playerName = null) {
+        if (!league || !catId) return;
+        const prefix = `${catId}:`;
+        const maps = ['soldPrices', 'directSigns', 'rtmEvents', 'unsoldPlayers', 'activeBids', 'activeBidders', 'rtmImpactLocks'];
+        maps.forEach(m => {
+            const obj = league[m];
+            if (!obj || typeof obj !== 'object') return;
+            if (playerName) {
+                delete obj[`${catId}:${playerName}`];
+            } else {
+                Object.keys(obj).forEach(k => {
+                    if (k.startsWith(prefix)) delete obj[k];
+                });
+            }
+        });
+    }
+
     socket.on('admin:resetTeam', async ({ teamId }) => {
+        if (socket.data.role !== 'admin') {
+            socket.emit('admin:toast', { msg: '❌ Only admin can reset a team', type: 'normal' });
+            return;
+        }
         const hostId = socket.data.hostId || 'admin';
         const targetLeague = getLeague(hostId);
         const team = (targetLeague.teams || []).find(t => t.id === teamId);
         if (team) {
-            team.purse = 500;
+            const spent = getTeamSpentAmount(targetLeague, team);
+            const restoredPurse = (Number.isFinite(Number(team.initialPurse)) && Number(team.initialPurse) >= 0)
+                ? Number(team.initialPurse)
+                : ((Number(team.purse) || 0) + spent);
+            team.purse = restoredPurse;
+            team.initialPurse = restoredPurse;
             getAllTeamPurchases(team).forEach(({ cat, name }) => {
-                if (targetLeague.directSigns) delete targetLeague.directSigns[`${cat}:${name}`];
-                if (targetLeague.rtmEvents) delete targetLeague.rtmEvents[`${cat}:${name}`];
-                if (targetLeague.rtmImpactLocks) delete targetLeague.rtmImpactLocks[`${cat}:${name}`];
+                clearKeysForCategoryOrPlayer(targetLeague, cat, name);
             });
             team.purchases = {};
             team.impactUsed = false;
             team.impactActive = false;
             team.impactTarget = null;
-            team.directSignUsed = false; 
+            team.directSignUsed = false;
             team.rtmUsed = false;
-
-            if (hostId.toLowerCase() === 'admin') {
-                const adminTeam = (STATE.teams || []).find(t => t.id === teamId);
-                if (adminTeam) {
-                    adminTeam.purse = 500;
-                    getAllTeamPurchases(adminTeam).forEach(({ cat, name }) => {
-                        if (STATE.directSigns) delete STATE.directSigns[`${cat}:${name}`];
-                        if (STATE.rtmEvents) delete STATE.rtmEvents[`${cat}:${name}`];
-                        if (STATE.rtmImpactLocks) delete STATE.rtmImpactLocks[`${cat}:${name}`];
-                    });
-                    adminTeam.purchases = {};
-                    adminTeam.impactUsed = false;
-                    adminTeam.impactActive = false;
-                    adminTeam.impactTarget = null;
-                    adminTeam.directSignUsed = false;
-                    adminTeam.rtmUsed = false;
-                }
+            if (targetLeague.badmintonDraft && Array.isArray(targetLeague.badmintonDraft.picks)) {
+                targetLeague.badmintonDraft.picks = targetLeague.badmintonDraft.picks.filter(p => p.teamId !== teamId);
             }
 
-            io.to(`host:${hostId.toLowerCase()}`).emit('admin:toast', { msg: `Team ${team.name} Reset`, type: 'normal' });
+            if (hostId.toLowerCase() === 'admin' && targetLeague !== STATE) {
+                STATE.teams = targetLeague.teams;
+                STATE.soldPrices = targetLeague.soldPrices;
+                STATE.directSigns = targetLeague.directSigns;
+                STATE.rtmEvents = targetLeague.rtmEvents;
+                STATE.unsoldPlayers = targetLeague.unsoldPlayers;
+                STATE.activeBids = targetLeague.activeBids;
+                STATE.activeBidders = targetLeague.activeBidders;
+                STATE.rtmImpactLocks = targetLeague.rtmImpactLocks;
+                STATE.badmintonDraft = targetLeague.badmintonDraft;
+            }
+
+            io.to(`host:${hostId.toLowerCase()}`).emit('admin:toast', { msg: `Team ${team.name} Reset (Purse: ৳${restoredPurse})`, type: 'normal' });
             broadcastLeagueUpdate(hostId, targetLeague);
             await immediateSaveToFirebase();
         }
+    });
+
+    socket.on('admin:resetAcquiredPlayers', async () => {
+        if (socket.data.role !== 'admin') {
+            socket.emit('admin:toast', { msg: '❌ Only admin can reset acquired players', type: 'normal' });
+            return;
+        }
+        const hostId = socket.data.hostId || 'admin';
+        const hostKey = hostId.toLowerCase();
+        const targetLeague = getLeague(hostId);
+
+        let clearedCount = 0;
+        (targetLeague.teams || []).forEach(t => {
+            const acquired = getAllTeamPurchases(t);
+            clearedCount += acquired.length;
+            const spent = getTeamSpentAmount(targetLeague, t);
+            const restoredPurse = (Number.isFinite(Number(t.initialPurse)) && Number(t.initialPurse) >= 0)
+                ? Number(t.initialPurse)
+                : ((Number(t.purse) || 0) + spent);
+            t.purse = restoredPurse;
+            t.initialPurse = restoredPurse;
+            t.purchases = {};
+            t.impactUsed = false;
+            t.impactActive = false;
+            t.impactTarget = null;
+            t.directSignUsed = false;
+            t.rtmUsed = false;
+        });
+
+        targetLeague.soldPrices = {};
+        targetLeague.directSigns = {};
+        targetLeague.rtmEvents = {};
+        targetLeague.unsoldPlayers = {};
+        targetLeague.activeBids = {};
+        targetLeague.activeBidders = {};
+        targetLeague.rtmImpactLocks = {};
+        targetLeague.rtmState = null;
+        targetLeague.currentActivePlayer = null;
+        targetLeague.pickedPlayerCode = null;
+        targetLeague.biddingActive = false;
+        targetLeague.codeShuffleActive = false;
+        targetLeague.unsoldRoundActive = false;
+        targetLeague.lotteryQueue = [];
+        if (getLeagueSport(targetLeague) === 'badminton') {
+            targetLeague.badmintonDraft = getDefaultBadmintonDraft();
+        }
+
+        const timer = getHostTimer(hostId);
+        timer.paused = false;
+        timer.time = 30;
+        if (timer.interval) {
+            clearInterval(timer.interval);
+            timer.interval = null;
+        }
+
+        if (hostKey === 'admin' && targetLeague !== STATE) {
+            STATE.teams = targetLeague.teams;
+            STATE.soldPrices = targetLeague.soldPrices;
+            STATE.directSigns = targetLeague.directSigns;
+            STATE.rtmEvents = targetLeague.rtmEvents;
+            STATE.unsoldPlayers = targetLeague.unsoldPlayers;
+            STATE.activeBids = targetLeague.activeBids;
+            STATE.activeBidders = targetLeague.activeBidders;
+            STATE.rtmImpactLocks = targetLeague.rtmImpactLocks;
+            STATE.rtmState = null;
+            STATE.currentActivePlayer = null;
+            STATE.pickedPlayerCode = null;
+            STATE.biddingActive = false;
+            STATE.codeShuffleActive = false;
+            STATE.unsoldRoundActive = false;
+            STATE.lotteryQueue = [];
+            STATE.badmintonDraft = targetLeague.badmintonDraft;
+            TIMER_STATE = { paused: false, time: 30 };
+            if (serverTimerInterval) {
+                clearInterval(serverTimerInterval);
+                serverTimerInterval = null;
+            }
+        }
+
+        io.to(`host:${hostKey}`).emit('popup:close');
+        io.to(`host:${hostKey}`).emit('rtm:cleared');
+        if (hostKey === 'admin') {
+            io.to('host:admin').emit('popup:close');
+            io.to('host:admin').emit('rtm:cleared');
+        }
+        broadcastLeagueUpdate(hostId, targetLeague);
+        io.to(`host:${hostKey}`).emit('admin:toast', {
+            msg: clearedCount > 0
+                ? `↩️ Reset ${clearedCount} acquired player${clearedCount === 1 ? '' : 's'} — all players available & purses restored`
+                : '↩️ All bids and active sale flags cleared',
+            type: 'normal'
+        });
+        await immediateSaveToFirebase();
     });
 
     socket.on('admin:resetPlayer', async ({ category, name }) => {
@@ -2216,70 +2344,77 @@ io.on('connection', (socket) => {
         }
 
         const hostId = socket.data.hostId || 'admin';
+        const hostKey = hostId.toLowerCase();
         const targetLeague = getLeague(hostId);
         const key = `${category}:${name}`;
         const cat = (targetLeague.categories || STATE.categories || []).find(c => c.id === category);
         const basePrice = Number(cat?.base) || 0;
-        const soldPrice = Number(targetLeague.soldPrices && targetLeague.soldPrices[key]) || Number(targetLeague.activeBids && targetLeague.activeBids[key]) || basePrice;
-        const buyer = (targetLeague.teams || []).find(t => teamHasPurchasedPlayer(t, category, name));
+        const hasSold = targetLeague.soldPrices && targetLeague.soldPrices[key] !== undefined && targetLeague.soldPrices[key] !== null;
+        const hasActiveBid = targetLeague.activeBids && targetLeague.activeBids[key] !== undefined && targetLeague.activeBids[key] !== null;
+        const soldPrice = hasSold
+            ? (Number(targetLeague.soldPrices[key]) || 0)
+            : (hasActiveBid ? (Number(targetLeague.activeBids[key]) || 0) : basePrice);
+        const matchingBuyers = (targetLeague.teams || []).filter(t => teamHasPurchasedPlayer(t, category, name));
+        const primaryBuyer = matchingBuyers[0] || null;
         const wasDirect = !!(targetLeague.directSigns && targetLeague.directSigns[key]);
         const wasRTM = !!(targetLeague.rtmEvents && targetLeague.rtmEvents[key]);
         const impactBonus = Number((targetLeague.config && targetLeague.config.impactAmount) || STATE.config.impactAmount) || 0;
 
-        if (buyer) {
-            buyer.purse = Number(buyer.purse) + soldPrice;
+        matchingBuyers.forEach((buyer, idx) => {
+            if (idx === 0) buyer.purse = (Number(buyer.purse) || 0) + soldPrice;
             removeTeamPurchase(buyer, category, name);
             if (wasDirect) buyer.directSignUsed = false;
             if (wasRTM) buyer.rtmUsed = false;
-        }
+        });
 
         (targetLeague.teams || []).forEach(t => {
             if (t.impactTarget === key) {
-                if (t.impactActive || (buyer && t.id === buyer.id)) t.purse = Math.max(0, Number(t.purse) - impactBonus);
+                if (t.impactActive || (primaryBuyer && t.id === primaryBuyer.id)) t.purse = Math.max(0, (Number(t.purse) || 0) - impactBonus);
                 t.impactUsed = false;
                 t.impactActive = false;
                 t.impactTarget = null;
             }
         });
 
-        if (!targetLeague.activeBids) targetLeague.activeBids = {};
-        if (!targetLeague.activeBidders) targetLeague.activeBidders = {};
-        targetLeague.activeBids[key] = basePrice;
-        delete targetLeague.activeBidders[key];
-        if (targetLeague.soldPrices) delete targetLeague.soldPrices[key];
-        if (targetLeague.directSigns) delete targetLeague.directSigns[key];
-        if (targetLeague.rtmEvents) delete targetLeague.rtmEvents[key];
-        if (targetLeague.unsoldPlayers) delete targetLeague.unsoldPlayers[key];
-        if (targetLeague.rtmImpactLocks) delete targetLeague.rtmImpactLocks[key];
+        if (targetLeague.badmintonDraft && Array.isArray(targetLeague.badmintonDraft.picks)) {
+            targetLeague.badmintonDraft.picks = targetLeague.badmintonDraft.picks.filter(p => !(p.category === category && p.name === name));
+        }
+
+        clearKeysForCategoryOrPlayer(targetLeague, category, name);
         if (targetLeague.rtmState && targetLeague.rtmState.category === category && targetLeague.rtmState.name === name) {
             targetLeague.rtmState = null;
-            io.to(`host:${hostId.toLowerCase()}`).emit('rtm:cleared');
+            io.to(`host:${hostKey}`).emit('rtm:cleared');
+        }
+        if (targetLeague.currentActivePlayer && targetLeague.currentActivePlayer.category === category && targetLeague.currentActivePlayer.name === name) {
+            targetLeague.currentActivePlayer = null;
+            targetLeague.biddingActive = false;
+            const timer = getHostTimer(hostId);
+            timer.paused = false;
+            timer.time = 30;
+            if (timer.interval) {
+                clearInterval(timer.interval);
+                timer.interval = null;
+            }
+            io.to(`host:${hostKey}`).emit('popup:close');
         }
 
-        if (hostId.toLowerCase() === 'admin') {
-            if (STATE.soldPrices) delete STATE.soldPrices[key];
-            if (STATE.directSigns) delete STATE.directSigns[key];
-            if (STATE.rtmEvents) delete STATE.rtmEvents[key];
-            if (STATE.unsoldPlayers) delete STATE.unsoldPlayers[key];
-            if (STATE.rtmImpactLocks) delete STATE.rtmImpactLocks[key];
-            if (!STATE.activeBids) STATE.activeBids = {};
-            STATE.activeBids[key] = basePrice;
-            if (STATE.activeBidders) delete STATE.activeBidders[key];
-            if (STATE.rtmState && STATE.rtmState.category === category && STATE.rtmState.name === name) {
-                STATE.rtmState = null;
-            }
-            const adminBuyer = (STATE.teams || []).find(t => teamHasPurchasedPlayer(t, category, name));
-            if (adminBuyer) {
-                adminBuyer.purse = Number(adminBuyer.purse) + soldPrice;
-                removeTeamPurchase(adminBuyer, category, name);
-                if (wasDirect) adminBuyer.directSignUsed = false;
-                if (wasRTM) adminBuyer.rtmUsed = false;
-            }
+        if (hostKey === 'admin' && targetLeague !== STATE) {
+            STATE.teams = targetLeague.teams;
+            STATE.soldPrices = targetLeague.soldPrices;
+            STATE.directSigns = targetLeague.directSigns;
+            STATE.rtmEvents = targetLeague.rtmEvents;
+            STATE.unsoldPlayers = targetLeague.unsoldPlayers;
+            STATE.rtmImpactLocks = targetLeague.rtmImpactLocks;
+            STATE.activeBids = targetLeague.activeBids;
+            STATE.activeBidders = targetLeague.activeBidders;
+            STATE.rtmState = targetLeague.rtmState;
+            STATE.currentActivePlayer = targetLeague.currentActivePlayer;
+            STATE.biddingActive = targetLeague.biddingActive;
+            STATE.badmintonDraft = targetLeague.badmintonDraft;
         }
 
-        io.to(`host:${hostId.toLowerCase()}`).emit('player:bid', { category, name, price: basePrice, highBidderId: null, teamId: null });
         broadcastLeagueUpdate(hostId, targetLeague);
-        io.to(`host:${hostId.toLowerCase()}`).emit('admin:toast', { msg: `↩️ ${name} reset to base ৳${basePrice}${buyer ? ` and ৳${soldPrice} refunded to ${buyer.name}` : ''}`, type: 'normal' });
+        io.to(`host:${hostKey}`).emit('admin:toast', { msg: `↩️ ${name} reset to base ৳${basePrice}${primaryBuyer ? ` and ৳${soldPrice} refunded to ${primaryBuyer.name}` : ''}`, type: 'normal' });
         await immediateSaveToFirebase();
     });
 
@@ -2868,6 +3003,14 @@ io.on('connection', (socket) => {
         const hostId = socket.data.hostId || 'admin';
         const targetLeague = getLeague(hostId);
 
+        (targetLeague.teams || []).forEach(t => {
+            if (t?.purchases?.[category]) {
+                t.purse = (Number(t.purse) || 0) + getTeamSpentAmount(targetLeague, t, category);
+                delete t.purchases[category];
+            }
+        });
+        clearKeysForCategoryOrPlayer(targetLeague, category, null);
+
         if (!targetLeague.playersSnapshot) targetLeague.playersSnapshot = {};
         targetLeague.playersSnapshot[category] = [];
         targetLeague.lotteryQueue = (targetLeague.lotteryQueue || []).filter(p => p.category !== category);
@@ -2875,6 +3018,8 @@ io.on('connection', (socket) => {
         if (hostId.toLowerCase() === 'admin') {
             STATE.playersSnapshot = targetLeague.playersSnapshot;
             STATE.lotteryQueue = targetLeague.lotteryQueue;
+            STATE.teams = targetLeague.teams;
+            STATE.soldPrices = targetLeague.soldPrices;
         }
 
         broadcastLeagueUpdate(hostId, targetLeague);
@@ -2971,6 +3116,14 @@ io.on('connection', (socket) => {
         const hostId = socket.data.hostId || 'admin';
         const targetLeague = getLeague(hostId);
 
+        (targetLeague.teams || []).forEach(t => {
+            if (t?.purchases?.[id]) {
+                t.purse = (Number(t.purse) || 0) + getTeamSpentAmount(targetLeague, t, id);
+                delete t.purchases[id];
+            }
+        });
+        clearKeysForCategoryOrPlayer(targetLeague, id, null);
+
         targetLeague.categories = (targetLeague.categories || []).filter(c => c.id !== id);
         if (targetLeague.playersSnapshot) delete targetLeague.playersSnapshot[id];
         targetLeague.lotteryQueue = (targetLeague.lotteryQueue || []).filter(p => p.category !== id);
@@ -2979,6 +3132,8 @@ io.on('connection', (socket) => {
             STATE.categories = targetLeague.categories;
             if (STATE.playersSnapshot) delete STATE.playersSnapshot[id];
             STATE.lotteryQueue = targetLeague.lotteryQueue;
+            STATE.teams = targetLeague.teams;
+            STATE.soldPrices = targetLeague.soldPrices;
         }
 
         broadcastLeagueUpdate(hostId, targetLeague);
@@ -3095,9 +3250,15 @@ io.on('connection', (socket) => {
                 const preservedPassword = (nt.password && String(nt.password).trim() !== '')
                     ? String(nt.password).trim()
                     : (ot && ot.password ? String(ot.password).trim() : '123');
+                const otHadPurchases = ot && getAllTeamPurchases(ot).length > 0;
+                const resolvedPurse = Number(nt.purse);
+                const resolvedInitialPurse = (!ot || !otHadPurchases)
+                    ? resolvedPurse
+                    : (Number.isFinite(Number(nt.initialPurse)) ? Number(nt.initialPurse) : (Number.isFinite(Number(ot.initialPurse)) ? Number(ot.initialPurse) : undefined));
                 return { 
                     ...nt, 
                     password: preservedPassword,
+                    ...(resolvedInitialPurse !== undefined ? { initialPurse: resolvedInitialPurse } : {}),
                     purchases: (nt.purchases !== undefined) ? nt.purchases : (ot && ot.purchases ? ot.purchases : {}),
                     positionLimits: sanitizePositionLimits(nt.positionLimits !== undefined ? nt.positionLimits : ot?.positionLimits),
                     impactActive: (nt.impactActive !== undefined) ? nt.impactActive : (ot ? ot.impactActive : false),

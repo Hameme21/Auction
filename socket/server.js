@@ -5,6 +5,7 @@ const admin = require('firebase-admin');
 const path = require('path');
 const multer = require('multer');
 const fs = require('fs');
+const zlib = require('node:zlib');
 const crypto = require('crypto');
 function hashPassword(value) { const salt=crypto.randomBytes(16).toString('hex'); return 'scrypt$'+salt+'$'+crypto.scryptSync(value,salt,64).toString('hex'); }
 function matchesPassword(value, stored) { if(typeof value!=='string'||typeof stored!=='string')return false; if(!stored.startsWith('scrypt$'))return value===stored; const [,salt,hash]=stored.split('$'); const actual=crypto.scryptSync(value,salt,64);const expected=Buffer.from(hash,'hex');return actual.length===expected.length&&crypto.timingSafeEqual(actual,expected); }
@@ -63,6 +64,442 @@ function sanitizePositionLimits(raw) {
         }
     }
     return out;
+}
+
+function sanitizeCategoryTeamAddLimit(raw) {
+    if (raw === '' || raw === null || raw === undefined) return 0;
+    const n = Math.floor(Number(raw));
+    return (Number.isFinite(n) && n > 0) ? Math.min(n, 500) : 0;
+}
+
+function decodeXmlEntities(str) {
+    return String(str || '')
+        .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
+            const code = parseInt(hex, 16);
+            return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+        })
+        .replace(/&#([0-9]+);/g, (_, dec) => {
+            const code = parseInt(dec, 10);
+            return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+        })
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&');
+}
+
+function cleanSpreadsheetCell(val) {
+    let text = String(val ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (/^[=@]/.test(text)) text = text.replace(/^[=@]+/, '').trim();
+    return text.slice(0, 120);
+}
+
+function colRefToIndex(ref) {
+    const letters = String(ref || '').replace(/[0-9]+/g, '').toUpperCase();
+    if (!letters) return -1;
+    let idx = 0;
+    for (let i = 0; i < letters.length; i++) {
+        idx = idx * 26 + (letters.charCodeAt(i) - 64);
+    }
+    return idx - 1;
+}
+
+function extractZipEntries(buf) {
+    const MAX_ENTRIES = 60;
+    const MAX_ENTRY_BYTES = 5 * 1024 * 1024;
+    const MAX_TOTAL_BYTES = 12 * 1024 * 1024;
+    const minEnd = Math.max(0, buf.length - 65558);
+    let eocdOffset = -1;
+    for (let i = buf.length - 22; i >= minEnd; i--) {
+        if (buf.readUInt32LE(i) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+        }
+    }
+    if (eocdOffset === -1) throw new Error('Invalid XLSX archive');
+
+    const totalEntries = buf.readUInt16LE(eocdOffset + 10);
+    const cdOffset = buf.readUInt32LE(eocdOffset + 16);
+    if (totalEntries > MAX_ENTRIES) throw new Error('Excel file contains too many internal entries');
+
+    const files = new Map();
+    let offset = cdOffset;
+    let totalBytes = 0;
+
+    for (let i = 0; i < totalEntries; i++) {
+        if (offset + 46 > buf.length || buf.readUInt32LE(offset) !== 0x02014b50) break;
+        const method = buf.readUInt16LE(offset + 10);
+        const compressedSize = buf.readUInt32LE(offset + 20);
+        const uncompressedSize = buf.readUInt32LE(offset + 24);
+        const fileNameLen = buf.readUInt16LE(offset + 28);
+        const extraLen = buf.readUInt16LE(offset + 30);
+        const commentLen = buf.readUInt16LE(offset + 32);
+        const localHeaderOffset = buf.readUInt32LE(offset + 42);
+        const name = buf.toString('utf8', offset + 46, offset + 46 + fileNameLen).replace(/\\/g, '/');
+        offset += 46 + fileNameLen + extraLen + commentLen;
+
+        if (!name || name.endsWith('/') || uncompressedSize > MAX_ENTRY_BYTES) continue;
+        if (localHeaderOffset + 30 > buf.length || buf.readUInt32LE(localHeaderOffset) !== 0x04034b50) continue;
+        const localNameLen = buf.readUInt16LE(localHeaderOffset + 26);
+        const localExtraLen = buf.readUInt16LE(localHeaderOffset + 28);
+        const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+        if (dataStart + compressedSize > buf.length) continue;
+
+        const slice = buf.subarray(dataStart, dataStart + compressedSize);
+        let out;
+        if (method === 0) out = Buffer.from(slice);
+        else if (method === 8) out = zlib.inflateRawSync(slice, { maxOutputLength: MAX_ENTRY_BYTES });
+        else continue;
+
+        totalBytes += out.length;
+        if (totalBytes > MAX_TOTAL_BYTES) throw new Error('Excel file is too large when uncompressed');
+        files.set(name, out);
+    }
+    return files;
+}
+
+function parseSharedStrings(xmlText) {
+    const strings = [];
+    if (!xmlText) return strings;
+    const siRegex = /<si\b[^>]*>([\s\S]*?)<\/si>/gi;
+    let siMatch;
+    while ((siMatch = siRegex.exec(xmlText)) !== null) {
+        const inner = siMatch[1];
+        const parts = [];
+        const tRegex = /<t\b[^>]*>([\s\S]*?)<\/t>/gi;
+        let tMatch;
+        while ((tMatch = tRegex.exec(inner)) !== null) {
+            parts.push(decodeXmlEntities(tMatch[1]));
+        }
+        strings.push(parts.join(''));
+    }
+    return strings;
+}
+
+function parseXlsxWorksheetRows(xmlText, sharedStrings) {
+    const rows = [];
+    if (!xmlText) return rows;
+    const rowRegex = /<row\b[^>]*>([\s\S]*?)<\/row>/gi;
+    let rowMatch;
+    let rowCount = 0;
+    while ((rowMatch = rowRegex.exec(xmlText)) !== null) {
+        if (++rowCount > 2500) break;
+        const rowBody = rowMatch[1];
+        const rowArr = [];
+        let fallbackCol = 0;
+        const cellRegex = /<c\b([^>]*)(?:\/>|>([\s\S]*?)<\/c>)/gi;
+        let cellMatch;
+        while ((cellMatch = cellRegex.exec(rowBody)) !== null) {
+            const attrs = cellMatch[1] || '';
+            const body = cellMatch[2] || '';
+            const rMatch = /\br=["']([^"']+)["']/i.exec(attrs);
+            const tMatch = /\bt=["']([^"']+)["']/i.exec(attrs);
+            const colIdx = rMatch ? colRefToIndex(rMatch[1]) : fallbackCol;
+            const targetIdx = colIdx >= 0 ? colIdx : fallbackCol;
+            fallbackCol = targetIdx + 1;
+            const type = tMatch ? tMatch[1] : '';
+
+            let val = '';
+            if (type === 'inlineStr') {
+                const parts = [];
+                const tTag = /<t\b[^>]*>([\s\S]*?)<\/t>/gi;
+                let tm;
+                while ((tm = tTag.exec(body)) !== null) parts.push(decodeXmlEntities(tm[1]));
+                val = parts.join('');
+            } else {
+                const vMatch = /<v\b[^>]*>([\s\S]*?)<\/v>/i.exec(body);
+                const rawVal = vMatch ? decodeXmlEntities(vMatch[1]) : '';
+                if (type === 's') {
+                    const sIdx = parseInt(rawVal, 10);
+                    val = Number.isInteger(sIdx) && sharedStrings[sIdx] !== undefined ? sharedStrings[sIdx] : '';
+                } else {
+                    val = rawVal;
+                }
+            }
+            rowArr[targetIdx] = cleanSpreadsheetCell(val);
+        }
+        if (rowArr.some(c => c && c.trim() !== '')) rows.push(rowArr);
+    }
+    return rows;
+}
+
+function parseXlsxSheets(buf) {
+    const files = extractZipEntries(buf);
+    const ssFile = files.get('xl/sharedStrings.xml');
+    const sharedStrings = ssFile ? parseSharedStrings(ssFile.toString('utf8')) : [];
+    const workbookXml = files.get('xl/workbook.xml')?.toString('utf8') || '';
+    const relsXml = files.get('xl/_rels/workbook.xml.rels')?.toString('utf8') || '';
+
+    const relTargets = new Map();
+    const relRegex = /<Relationship\b([^>]*)\/?\s*>/gi;
+    let relMatch;
+    while ((relMatch = relRegex.exec(relsXml)) !== null) {
+        const attrs = relMatch[1];
+        const id = /\bId=["']([^"']+)["']/i.exec(attrs)?.[1];
+        const target = /\bTarget=["']([^"']+)["']/i.exec(attrs)?.[1];
+        if (id && target) {
+            const cleanTarget = target.replace(/^\/+/, '').startsWith('xl/') ? target.replace(/^\/+/, '') : `xl/${target.replace(/^\/+/, '')}`;
+            relTargets.set(id, cleanTarget);
+        }
+    }
+
+    const sheets = [];
+    const sheetRegex = /<sheet\b([^>]*)\/?\s*>/gi;
+    let sheetMatch;
+    while ((sheetMatch = sheetRegex.exec(workbookXml)) !== null) {
+        const attrs = sheetMatch[1];
+        const name = decodeXmlEntities(/\bname=["']([^"']+)["']/i.exec(attrs)?.[1] || `Sheet${sheets.length + 1}`);
+        const rid = /\b(?:r:)?id=["']([^"']+)["']/i.exec(attrs)?.[1];
+        const targetPath = rid ? relTargets.get(rid) : null;
+        const xmlBuf = targetPath ? files.get(targetPath) : null;
+        if (xmlBuf) {
+            sheets.push({ name, rows: parseXlsxWorksheetRows(xmlBuf.toString('utf8'), sharedStrings) });
+        }
+    }
+
+    if (!sheets.length) {
+        const fallbackKeys = Array.from(files.keys()).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k)).sort();
+        fallbackKeys.forEach((key, idx) => {
+            sheets.push({ name: `Sheet${idx + 1}`, rows: parseXlsxWorksheetRows(files.get(key).toString('utf8'), sharedStrings) });
+        });
+    }
+    return sheets;
+}
+
+function parseDelimitedTextRows(text) {
+    const cleanText = String(text || '').replace(/^\uFEFF/, '');
+    const firstLine = cleanText.split(/\r?\n/)[0] || '';
+    const commaCount = (firstLine.match(/,/g) || []).length;
+    const semiCount = (firstLine.match(/;/g) || []).length;
+    const tabCount = (firstLine.match(/\t/g) || []).length;
+    const delim = tabCount > commaCount && tabCount >= semiCount ? '\t' : (semiCount > commaCount ? ';' : ',');
+
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+    for (let i = 0; i < cleanText.length; i++) {
+        const ch = cleanText[i];
+        if (inQuotes) {
+            if (ch === '"' && cleanText[i + 1] === '"') { field += '"'; i++; }
+            else if (ch === '"') inQuotes = false;
+            else field += ch;
+        } else if (ch === '"') {
+            inQuotes = true;
+        } else if (ch === delim) {
+            row.push(cleanSpreadsheetCell(field));
+            field = '';
+        } else if (ch === '\r' || ch === '\n') {
+            if (ch === '\r' && cleanText[i + 1] === '\n') i++;
+            row.push(cleanSpreadsheetCell(field));
+            field = '';
+            if (row.some(c => c !== '')) rows.push(row);
+            row = [];
+            if (rows.length >= 2500) break;
+        } else {
+            field += ch;
+        }
+    }
+    if (field !== '' || row.length) {
+        row.push(cleanSpreadsheetCell(field));
+        if (row.some(c => c !== '')) rows.push(row);
+    }
+    return rows;
+}
+
+function parseXmlSpreadsheetOrHtml(text) {
+    const sheets = [];
+    if (/<Worksheet\b/i.test(text)) {
+        const wsRegex = /<Worksheet\b[^>]*ss:Name=["']([^"']+)["'][^>]*>([\s\S]*?)<\/Worksheet>/gi;
+        let wsMatch;
+        while ((wsMatch = wsRegex.exec(text)) !== null) {
+            const name = decodeXmlEntities(wsMatch[1]);
+            const rows = [];
+            const rowRegex = /<Row\b[^>]*>([\s\S]*?)<\/Row>/gi;
+            let rowMatch;
+            while ((rowMatch = rowRegex.exec(wsMatch[2])) !== null && rows.length < 2500) {
+                const cells = [];
+                const cellRegex = /<Cell\b([^>]*)>([\s\S]*?)<\/Cell>/gi;
+                let cellMatch;
+                while ((cellMatch = cellRegex.exec(rowMatch[1])) !== null) {
+                    const idxAttr = /\bss:Index=["'](\d+)["']/i.exec(cellMatch[1]);
+                    const targetIdx = idxAttr ? Math.max(0, parseInt(idxAttr[1], 10) - 1) : cells.length;
+                    const dataMatch = /<Data\b[^>]*>([\s\S]*?)<\/Data>/i.exec(cellMatch[2]);
+                    cells[targetIdx] = cleanSpreadsheetCell(dataMatch ? decodeXmlEntities(dataMatch[1]) : '');
+                }
+                if (cells.some(c => c && c.trim() !== '')) rows.push(cells);
+            }
+            sheets.push({ name, rows });
+        }
+        return sheets;
+    }
+    if (/<tr\b/i.test(text)) {
+        const rows = [];
+        const trRegex = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+        let trMatch;
+        while ((trMatch = trRegex.exec(text)) !== null && rows.length < 2500) {
+            const cells = [];
+            const tdRegex = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi;
+            let tdMatch;
+            while ((tdMatch = tdRegex.exec(trMatch[1])) !== null) {
+                cells.push(cleanSpreadsheetCell(decodeXmlEntities(tdMatch[1].replace(/<[^>]+>/g, ' '))));
+            }
+            if (cells.some(c => c && c.trim() !== '')) rows.push(cells);
+        }
+        return [{ name: 'Sheet1', rows }];
+    }
+    return null;
+}
+
+function parseSpreadsheetBuffer(buf, fileName = '') {
+    if (!Buffer.isBuffer(buf) || buf.length === 0) throw new Error('Uploaded file is empty');
+    if (buf.length > 2 * 1024 * 1024) throw new Error('Excel file exceeds 2 MB limit');
+
+    if (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04) {
+        return parseXlsxSheets(buf);
+    }
+    if (buf.length >= 4 && buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0) {
+        throw new Error('Legacy binary .xls files are not supported. Please Save As .xlsx or .csv in Excel and upload again.');
+    }
+    const text = buf.toString('utf8');
+    const xmlOrHtmlSheets = parseXmlSpreadsheetOrHtml(text);
+    if (xmlOrHtmlSheets) return xmlOrHtmlSheets;
+    return [{ name: path.basename(String(fileName || 'Sheet1'), path.extname(String(fileName || ''))) || 'Sheet1', rows: parseDelimitedTextRows(text) }];
+}
+
+function normalizeHeaderToken(cell) {
+    return String(cell || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function normalizeCategoryLookupKey(val) {
+    return String(val || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+function interpretImportedSheets({ sheets, league, targetCategory = '', allowCreateCategories = false }) {
+    const categories = Array.isArray(league?.categories) ? league.categories : [];
+    const leagueSport = getLeagueSport(league);
+    const defaultBase = leagueSport === 'badminton' ? 0 : 50;
+    const defaultStep = leagueSport === 'badminton' ? 0 : 10;
+
+    const findCategoryMatch = (rawLabel) => {
+        const key = normalizeCategoryLookupKey(rawLabel);
+        if (!key) return null;
+        return categories.find(c => normalizeCategoryLookupKey(c.id) === key || normalizeCategoryLookupKey(c.name) === key) || null;
+    };
+
+    const ensureCategory = (rawLabel) => {
+        const trimmed = String(rawLabel || '').trim();
+        if (!trimmed) return null;
+        const existing = findCategoryMatch(trimmed);
+        if (existing) return existing;
+        if (!allowCreateCategories) return null;
+        const newId = trimmed.toUpperCase().replace(/\s+/g, '_').replace(/[^A-Z0-9_-]/g, '').slice(0, 40) || ('CAT_' + Math.random().toString(36).slice(2, 6).toUpperCase());
+        const created = { id: newId, name: trimmed.slice(0, 80), base: defaultBase, increment: defaultStep, teamAddLimit: 0 };
+        categories.push(created);
+        return created;
+    };
+
+    const entries = [];
+    const unmatchedCategories = new Set();
+
+    const headerIsName = (h) => ['name', 'player', 'playername', 'fullname', 'student', 'studentname', 'participant', 'member'].includes(h);
+    const headerIsCat = (h) => ['category', 'cat', 'tier', 'set', 'group', 'pool', 'division'].includes(h);
+    const headerIsPos = (h) => ['position', 'positions', 'role', 'roles', 'playstyle'].includes(h);
+    const headerIsPrice = (h) => ['price', 'base', 'baseprice', 'cost', 'amount'].includes(h);
+
+    for (const sheet of (sheets || [])) {
+        const rows = (sheet.rows || []).filter(r => Array.isArray(r) && r.some(c => String(c || '').trim() !== ''));
+        if (!rows.length) continue;
+
+        const firstRow = rows[0].map(c => normalizeHeaderToken(c));
+        const nameIdx = firstRow.findIndex(headerIsName);
+        const catIdx = firstRow.findIndex(headerIsCat);
+        const posIdx = firstRow.findIndex(headerIsPos);
+        const priceIdx = firstRow.findIndex(headerIsPrice);
+        const hasHeader = nameIdx !== -1 || catIdx !== -1 || posIdx !== -1 || priceIdx !== -1;
+
+        if (targetCategory) {
+            const startIdx = hasHeader ? 1 : 0;
+            const effectiveNameIdx = nameIdx !== -1 ? nameIdx : 0;
+            for (let r = startIdx; r < rows.length; r++) {
+                const row = rows[r];
+                const rawName = (row[effectiveNameIdx] || row.find(c => c && c.trim()) || '').trim().slice(0, 100);
+                if (!rawName) continue;
+                const rawPos = posIdx !== -1 ? row[posIdx] : '';
+                const rawPrice = priceIdx !== -1 ? Number(row[priceIdx]) : NaN;
+                entries.push({ categoryId: targetCategory, name: rawName, rawPositions: rawPos, price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : null });
+            }
+            continue;
+        }
+
+        if (nameIdx !== -1 && catIdx !== -1) {
+            let carryCategory = '';
+            for (let r = 1; r < rows.length; r++) {
+                const row = rows[r];
+                const rawName = String(row[nameIdx] || '').trim().slice(0, 100);
+                if (!rawName) continue;
+                const rawCatCell = String(row[catIdx] || '').trim();
+                const catLabel = rawCatCell || carryCategory || (!/^sheet\d+$/i.test(sheet.name) ? sheet.name : '');
+                if (rawCatCell) carryCategory = rawCatCell;
+                const resolvedCat = ensureCategory(catLabel);
+                if (!resolvedCat) {
+                    if (catLabel) unmatchedCategories.add(catLabel);
+                    continue;
+                }
+                const rawPos = posIdx !== -1 ? row[posIdx] : '';
+                const rawPrice = priceIdx !== -1 ? Number(row[priceIdx]) : NaN;
+                entries.push({ categoryId: resolvedCat.id, name: rawName, rawPositions: rawPos, price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : null });
+            }
+            continue;
+        }
+
+        // Check column-wise categories (e.g. col headers = Platinum | Gold | Silver)
+        const nonEmptyHeaders = rows[0].map((c, idx) => ({ raw: String(c || '').trim(), idx })).filter(h => h.raw !== '');
+        const matchedHeaderCols = nonEmptyHeaders.filter(h => findCategoryMatch(h.raw));
+        if (nameIdx === -1 && catIdx === -1 && (matchedHeaderCols.length >= 1 || (allowCreateCategories && nonEmptyHeaders.length >= 2))) {
+            const colCats = new Map();
+            nonEmptyHeaders.forEach(({ raw, idx }) => {
+                const cat = ensureCategory(raw);
+                if (cat) colCats.set(idx, cat.id);
+                else unmatchedCategories.add(raw);
+            });
+            for (let r = 1; r < rows.length; r++) {
+                const row = rows[r];
+                colCats.forEach((catId, colIdx) => {
+                    const rawName = String(row[colIdx] || '').trim().slice(0, 100);
+                    if (rawName) entries.push({ categoryId: catId, name: rawName, rawPositions: '', price: null });
+                });
+            }
+            continue;
+        }
+
+        // Otherwise resolve category from sheet name (or single-category fallback)
+        let sheetCat = findCategoryMatch(sheet.name);
+        if (!sheetCat && allowCreateCategories && sheet.name && !/^sheet\d+$/i.test(sheet.name.trim())) {
+            sheetCat = ensureCategory(sheet.name);
+        }
+        if (!sheetCat && categories.length === 1) {
+            sheetCat = categories[0];
+        }
+        if (!sheetCat) {
+            if (sheet.name) unmatchedCategories.add(sheet.name);
+            continue;
+        }
+        const startIdx = hasHeader ? 1 : 0;
+        const effectiveNameIdx = nameIdx !== -1 ? nameIdx : 0;
+        for (let r = startIdx; r < rows.length; r++) {
+            const row = rows[r];
+            const rawName = String(row[effectiveNameIdx] || row.find(c => c && c.trim()) || '').trim().slice(0, 100);
+            if (!rawName) continue;
+            const rawPos = posIdx !== -1 ? row[posIdx] : '';
+            const rawPrice = priceIdx !== -1 ? Number(row[priceIdx]) : NaN;
+            entries.push({ categoryId: sheetCat.id, name: rawName, rawPositions: rawPos, price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : null });
+        }
+    }
+
+    return { entries, unmatchedCategories: Array.from(unmatchedCategories), categories };
 }
 
 function getTeamCategoryPurchases(team, catId) {
@@ -276,6 +713,8 @@ function createCleanLeague(sport = 'cricket') {
         rtmImpactLocks: {},
         schedule: { teamNumbers: {}, matches: [] },
         lotteryQueue: [],
+        lotteryMode: 'global',
+        lotteryCategory: null,
         unsoldPlayers: {},
         biddingActive: false,
         codeShuffleActive: false,
@@ -506,7 +945,7 @@ function getHostTimer(hostId) {
 
 let STATE = { 
     teams: [], categories: [], playersSnapshot: {}, activeBids: {}, activeBidders: {}, previousOwners: {}, soldPrices: {}, directSigns: {}, rtmEvents: {}, rtmImpactLocks: {}, managers: {}, currentActivePlayer: null, config: { impactAmount: 0 }, rtmState: null,
-    lotteryQueue: [], unsoldPlayers: {}, biddingActive: false, codeShuffleActive: false,
+    lotteryQueue: [], lotteryMode: 'global', lotteryCategory: null, unsoldPlayers: {}, biddingActive: false, codeShuffleActive: false,
     schedule: { teamNumbers: {}, matches: [] }
 };
 LEAGUES['admin'] = STATE;
@@ -747,12 +1186,15 @@ function makePlayerCode(category, name, usedCodes) {
     return code;
 }
 
-function buildShufflePool(targetLeague) {
+function buildShufflePool(targetLeague, onlyCategory = null) {
     const league = targetLeague || STATE;
     const usedCodes = new Set();
     const pool = [];
     const unsoldPool = [];
-    (league.categories || []).forEach(cat => {
+    const cats = onlyCategory
+        ? (league.categories || []).filter(c => c.id === onlyCategory)
+        : (league.categories || []);
+    cats.forEach(cat => {
         const players = (league.playersSnapshot && league.playersSnapshot[cat.id]) || [];
         players.forEach(p => {
             const key = `${cat.id}:${p.name}`;
@@ -1108,7 +1550,7 @@ io.on('connection', (socket) => {
     // State is delivered only after room authentication.
     socket.use(([event],next) => {
         if(DELETING_ROOMS.has(socket.data.hostId) && !['status:ping','rooms:list'].includes(event))return;
-        if(['team:activateImpact','rtm:lockImpact','rtm:invoke','rtm:respond','badminton:pick_player'].includes(event)&&!['team','admin'].includes(socket.data.role))return socket.emit('auth:team_error','Authenticated team access required');
+        if(['team:activateImpact','rtm:lockImpact','rtm:invoke','rtm:respond','badminton:pick_player','players:import_excel'].includes(event)&&!['team','admin'].includes(socket.data.role))return socket.emit('auth:team_error','Authenticated team access required');
         if((event.startsWith('admin:') || ['badminton:start_lottery','badminton:reset_draft'].includes(event)) && socket.data.role!=='admin')return socket.emit('auth:team_error','Admin access required');
         if(['players:save','players:clear','schedule:save','schedule:reset'].includes(event) && socket.data.role!=='admin')return socket.emit('auth:team_error','Team or admin access required');
         next();
@@ -1249,40 +1691,75 @@ io.on('connection', (socket) => {
     }
 
     // --- CODE SHUFFLE CONTROLS ---
-    const shuffleCodes = (hostOverride) => {
-        const hostId = hostOverride || socket.data.hostId || 'admin';
+    const shuffleCodes = (payload = {}) => {
+        const opts = (typeof payload === 'string') ? { hostOverride: payload } : (payload && typeof payload === 'object' ? payload : {});
+        const hostId = opts.hostOverride || socket.data.hostId || 'admin';
         const hostKey = hostId.toLowerCase();
         const league = getLeague(hostId);
-        let { pool } = buildShufflePool(league);
+        const requestedCat = (typeof opts.category === 'string' && opts.category.trim()) ? opts.category.trim().toUpperCase() : null;
+        const mode = (opts.mode === 'category' || requestedCat) ? 'category' : 'global';
+
+        if (mode === 'category') {
+            if (!requestedCat) {
+                socket.emit('admin:toast', { msg: '⚠️ Select a category first for Category-Wise Lottery.' });
+                return;
+            }
+            if (!(league.categories || []).some(c => c.id === requestedCat)) {
+                socket.emit('admin:toast', { msg: `⚠️ Category ${requestedCat} not found.` });
+                return;
+            }
+        }
+
+        const targetCategory = mode === 'category' ? requestedCat : null;
+        let { pool } = buildShufflePool(league, targetCategory);
         if (!pool || pool.length === 0) {
-            socket.emit('admin:toast', { msg: '⚠️ No players on the player list to shuffle code. Please add players first.' });
+            socket.emit('admin:toast', {
+                msg: targetCategory
+                    ? `⚠️ No unpurchased players available in ${targetCategory} to shuffle.`
+                    : '⚠️ No players on the player list to shuffle code. Please add players first.'
+            });
             return;
         }
         pool = fisherYatesShuffle(pool);
         league.lotteryQueue = pool;
+        league.lotteryMode = mode;
+        league.lotteryCategory = targetCategory;
         league.codeShuffleActive = true;
         league.unsoldRoundActive = false;
         league.pickedPlayerCode = pool[0] ? (pool[0].code || makePlayerCode(pool[0].category, pool[0].name, new Set())) : null;
         if (hostKey === 'admin') {
             STATE.lotteryQueue = league.lotteryQueue;
+            STATE.lotteryMode = league.lotteryMode;
+            STATE.lotteryCategory = league.lotteryCategory;
             STATE.codeShuffleActive = league.codeShuffleActive;
             STATE.unsoldRoundActive = league.unsoldRoundActive;
             STATE.pickedPlayerCode = league.pickedPlayerCode;
             io.to('host:admin').emit('state:updated', publicState(STATE));
-            io.to('host:admin').emit('code_shuffle:started', { hasActivePlayer: !!STATE.currentActivePlayer });
+            io.to('host:admin').emit('code_shuffle:started', { hasActivePlayer: !!STATE.currentActivePlayer, mode, category: targetCategory });
         }
         io.to(`host:${hostKey}`).emit('state:updated', publicState(league));
-        io.to(`host:${hostKey}`).emit('code_shuffle:started', { hasActivePlayer: !!league.currentActivePlayer });
+        io.to(`host:${hostKey}`).emit('code_shuffle:started', { hasActivePlayer: !!league.currentActivePlayer, mode, category: targetCategory });
+        io.to(`host:${hostKey}`).emit('admin:toast', {
+            msg: mode === 'category'
+                ? `📂 Category-Wise Lottery ready for ${targetCategory} (${pool.length} player${pool.length === 1 ? '' : 's'})`
+                : `🎲 Whole Database Lottery shuffled (${pool.length} player${pool.length === 1 ? '' : 's'} across all categories)`
+        });
         immediateSaveToFirebase();
     };
 
-    const shuffleUnsoldCodes = (hostOverride) => {
-        const hostId = hostOverride || socket.data.hostId || 'admin';
+    const shuffleUnsoldCodes = (payload = {}) => {
+        const opts = (typeof payload === 'string') ? { hostOverride: payload } : (payload && typeof payload === 'object' ? payload : {});
+        const hostId = opts.hostOverride || socket.data.hostId || 'admin';
         const hostKey = hostId.toLowerCase();
         const league = getLeague(hostId);
-        let { unsoldPool } = buildShufflePool(league);
+        const requestedCat = (typeof opts.category === 'string' && opts.category.trim()) ? opts.category.trim().toUpperCase() : null;
+        const mode = (opts.mode === 'category' || requestedCat) ? 'category' : 'global';
+        let { unsoldPool } = buildShufflePool(league, mode === 'category' ? requestedCat : null);
         if (!unsoldPool.length) {
-            (league.categories || []).forEach(cat => {
+            const cats = (mode === 'category' && requestedCat)
+                ? (league.categories || []).filter(c => c.id === requestedCat)
+                : (league.categories || []);
+            cats.forEach(cat => {
                 const players = (league.playersSnapshot && league.playersSnapshot[cat.id]) || [];
                 players.forEach(p => {
                     const key = `${cat.id}:${p.name}`;
@@ -1309,19 +1786,23 @@ io.on('connection', (socket) => {
         }
         unsoldPool = fisherYatesShuffle(unsoldPool);
         league.lotteryQueue = unsoldPool;
+        league.lotteryMode = mode;
+        league.lotteryCategory = mode === 'category' ? requestedCat : null;
         league.codeShuffleActive = true;
         league.unsoldRoundActive = true;
         league.pickedPlayerCode = unsoldPool[0] ? (unsoldPool[0].code || makePlayerCode(unsoldPool[0].category, unsoldPool[0].name, new Set())) : null;
         if (hostKey === 'admin') {
             STATE.lotteryQueue = league.lotteryQueue;
+            STATE.lotteryMode = league.lotteryMode;
+            STATE.lotteryCategory = league.lotteryCategory;
             STATE.codeShuffleActive = league.codeShuffleActive;
             STATE.unsoldRoundActive = league.unsoldRoundActive;
             STATE.pickedPlayerCode = league.pickedPlayerCode;
             io.to('host:admin').emit('state:updated', publicState(STATE));
-            io.to('host:admin').emit('code_shuffle:started', { hasActivePlayer: !!STATE.currentActivePlayer, isUnsoldRound: true });
+            io.to('host:admin').emit('code_shuffle:started', { hasActivePlayer: !!STATE.currentActivePlayer, isUnsoldRound: true, mode, category: league.lotteryCategory });
         }
         io.to(`host:${hostKey}`).emit('state:updated', publicState(league));
-        io.to(`host:${hostKey}`).emit('code_shuffle:started', { hasActivePlayer: !!league.currentActivePlayer, isUnsoldRound: true });
+        io.to(`host:${hostKey}`).emit('code_shuffle:started', { hasActivePlayer: !!league.currentActivePlayer, isUnsoldRound: true, mode, category: league.lotteryCategory });
         immediateSaveToFirebase();
     };
 
@@ -1365,6 +1846,8 @@ io.on('connection', (socket) => {
         league.currentActivePlayer = null;
         league.pickedPlayerCode = null;
         league.lotteryQueue = [];
+        league.lotteryMode = 'global';
+        league.lotteryCategory = null;
         league.codeShuffleActive = false;
         league.unsoldRoundActive = false;
         league.biddingActive = false;
@@ -1379,6 +1862,8 @@ io.on('connection', (socket) => {
             STATE.currentActivePlayer = null;
             STATE.pickedPlayerCode = null;
             STATE.lotteryQueue = [];
+            STATE.lotteryMode = 'global';
+            STATE.lotteryCategory = null;
             STATE.codeShuffleActive = false;
             STATE.unsoldRoundActive = false;
             STATE.biddingActive = false;
@@ -2024,10 +2509,176 @@ io.on('connection', (socket) => {
 
     socket.on('team:submit_database', async ({category,names}={}) => {
         if(socket.data.role!=='team'||!Array.isArray(names)||names.length>500)return;
-        const league=getLeague(socket.data.hostId);if(!league.categories.some(c=>c.id===category))return;
-        const players=league.playersSnapshot[category] ||= [];const existing=new Set(players.map(p=>p.name.toLowerCase()));let count=0;
-        for(const name of names){if(typeof name!=='string'||!name.trim()||name.length>100)continue;const cleaned=name.trim();if(existing.has(cleaned.toLowerCase()))continue;players.push({name:cleaned,image:'',positions:[],submittedBy:socket.data.teamId});existing.add(cleaned.toLowerCase());count++;}
+        const league=getLeague(socket.data.hostId);
+        const catObj=(league.categories||[]).find(c=>c.id===category);
+        if(!catObj)return;
+        const players=league.playersSnapshot[category] ||= [];
+        const existing=new Set(players.map(p=>p.name.toLowerCase()));
+        const cleanCandidates=[];
+        const seenBatch=new Set();
+        for(const name of names){
+            if(typeof name!=='string'||!name.trim()||name.length>100)continue;
+            const cleaned=name.trim();
+            const key=cleaned.toLowerCase();
+            if(existing.has(key)||seenBatch.has(key))continue;
+            seenBatch.add(key);
+            cleanCandidates.push(cleaned);
+        }
+        const teamId=String(socket.data.teamId||'');
+        const limit=sanitizeCategoryTeamAddLimit(catObj.teamAddLimit);
+        if(limit>0){
+            const alreadyAdded=players.filter(p=>String(p.submittedBy||'').toUpperCase()===teamId.toUpperCase()).length;
+            const remaining=Math.max(0,limit-alreadyAdded);
+            if(cleanCandidates.length>remaining){
+                const errMsg=remaining<=0
+                    ? `⚠️ Team limit reached for ${category}: max ${limit} player(s) per team`
+                    : `⚠️ Limit exceeded for ${category}: you can add ${remaining} more player(s) (max ${limit}, already added ${alreadyAdded})`;
+                socket.emit('team:database_error', errMsg);
+                socket.emit('admin:toast', { msg: errMsg });
+                return;
+            }
+        }
+        let count=0;
+        for(const cleaned of cleanCandidates){
+            players.push({name:cleaned,price:Number(catObj.base)||0,image:'',positions:[],submittedBy:teamId});
+            existing.add(cleaned.toLowerCase());
+            count++;
+        }
         await immediateSaveToFirebase();broadcastLeagueUpdate(socket.data.hostId,league);socket.emit('team:database_saved',{count});
+    });
+
+    socket.on('players:import_excel', async ({ fileName, data, targetCategory = '', createMissingCategories = false } = {}) => {
+        const isAdmin = socket.data.role === 'admin';
+        const isTeam = socket.data.role === 'team';
+        if (!isAdmin && !isTeam) return;
+        const hostId = socket.data.hostId || 'admin';
+        const targetLeague = getLeague(hostId);
+        const leagueSport = getLeagueSport(targetLeague);
+        const failImport = (msg) => {
+            socket.emit('players:excel_error', { msg });
+            socket.emit('admin:toast', { msg });
+        };
+
+        const rawName = String(fileName || '').trim();
+        if (!/\.(xlsx|xls|csv|txt)$/i.test(rawName)) {
+            return failImport('⚠️ Please upload an Excel (.xlsx / .xls) or .csv file');
+        }
+        if (!data) return failImport('⚠️ Empty file payload received');
+        const buf = Buffer.isBuffer(data)
+            ? data
+            : (data instanceof ArrayBuffer || ArrayBuffer.isView(data))
+                ? Buffer.from(data.buffer || data, data.byteOffset || 0, data.byteLength || data.length)
+                : (typeof data === 'string' ? Buffer.from(data, 'utf8') : null);
+        if (!buf || !buf.length) return failImport('⚠️ Empty Excel file');
+        if (buf.length > 2 * 1024 * 1024) return failImport('⚠️ File exceeds 2 MB limit');
+
+        const cleanTargetCat = typeof targetCategory === 'string' && targetCategory.trim()
+            ? targetCategory.trim().toUpperCase()
+            : '';
+        if (cleanTargetCat && !(targetLeague.categories || []).some(c => c.id === cleanTargetCat)) {
+            return failImport(`⚠️ Selected category ${cleanTargetCat} does not exist`);
+        }
+
+        let sheets;
+        try {
+            sheets = parseSpreadsheetBuffer(buf, rawName);
+        } catch (err) {
+            return failImport(`⚠️ Could not read Excel file: ${err.message || 'Invalid format'}`);
+        }
+
+        const allowCreate = isAdmin && !!createMissingCategories && !cleanTargetCat;
+        const { entries, unmatchedCategories, categories } = interpretImportedSheets({
+            sheets,
+            league: targetLeague,
+            targetCategory: cleanTargetCat,
+            allowCreateCategories: allowCreate
+        });
+
+        if (!entries.length) {
+            const extra = unmatchedCategories.length
+                ? ` Unmatched categories: ${unmatchedCategories.slice(0, 5).join(', ')}.`
+                : '';
+            return failImport(`⚠️ No valid player rows found in ${rawName}.${extra}`);
+        }
+
+        if (!targetLeague.playersSnapshot) targetLeague.playersSnapshot = {};
+        if (allowCreate) targetLeague.categories = categories;
+
+        // Deduplicate against current players and within import batch
+        const grouped = new Map();
+        const existingByCat = new Map();
+        (targetLeague.categories || []).forEach(c => {
+            const list = targetLeague.playersSnapshot[c.id] || [];
+            existingByCat.set(c.id, new Set(list.map(p => p.name.toLowerCase())));
+        });
+
+        let skippedDuplicates = 0;
+        for (const item of entries) {
+            const catId = item.categoryId;
+            if (!existingByCat.has(catId)) existingByCat.set(catId, new Set());
+            const seen = existingByCat.get(catId);
+            const nameKey = item.name.toLowerCase();
+            if (seen.has(nameKey)) {
+                skippedDuplicates++;
+                continue;
+            }
+            seen.add(nameKey);
+            if (!grouped.has(catId)) grouped.set(catId, []);
+            grouped.get(catId).push(item);
+        }
+
+        // Enforce team per-category submission limits before writing anything
+        const teamId = String(socket.data.teamId || '');
+        if (isTeam) {
+            for (const [catId, list] of grouped.entries()) {
+                const catObj = (targetLeague.categories || []).find(c => c.id === catId);
+                const limit = sanitizeCategoryTeamAddLimit(catObj?.teamAddLimit);
+                if (limit > 0) {
+                    const existingPlayers = targetLeague.playersSnapshot[catId] || [];
+                    const alreadyAdded = existingPlayers.filter(p => String(p.submittedBy || '').toUpperCase() === teamId.toUpperCase()).length;
+                    const remaining = Math.max(0, limit - alreadyAdded);
+                    if (list.length > remaining) {
+                        return failImport(remaining <= 0
+                            ? `⚠️ Team limit reached for ${catId}: max ${limit} player(s) per team`
+                            : `⚠️ Limit exceeded for ${catId}: Excel has ${list.length} new players, but your team can add at most ${remaining} more (max ${limit})`);
+                    }
+                }
+            }
+        }
+
+        let addedCount = 0;
+        const touchedCategories = [];
+        for (const [catId, list] of grouped.entries()) {
+            const catObj = (targetLeague.categories || []).find(c => c.id === catId);
+            if (!catObj) continue;
+            const targetList = targetLeague.playersSnapshot[catId] ||= [];
+            for (const item of list) {
+                if (targetList.length >= 500) break;
+                const cleanPositions = leagueSport === 'football'
+                    ? normalizeFootballPositions(item.rawPositions)
+                    : normalizePlayerPositions(item.rawPositions);
+                targetList.push({
+                    name: item.name,
+                    price: item.price !== null ? item.price : (Number(catObj.base) || 0),
+                    image: null,
+                    positions: cleanPositions,
+                    ...(isTeam ? { submittedBy: teamId } : {})
+                });
+                addedCount++;
+            }
+            touchedCategories.push(catId);
+        }
+
+        if (hostId.toLowerCase() === 'admin') {
+            STATE.categories = targetLeague.categories;
+            STATE.playersSnapshot = targetLeague.playersSnapshot;
+        }
+
+        broadcastLeagueUpdate(hostId, targetLeague);
+        await immediateSaveToFirebase();
+        const summary = `✅ Imported ${addedCount} player(s) across ${touchedCategories.length} categor${touchedCategories.length === 1 ? 'y' : 'ies'}${skippedDuplicates ? ` (${skippedDuplicates} duplicate skipped)` : ''}${unmatchedCategories.length ? ` · Unmatched: ${unmatchedCategories.slice(0, 3).join(', ')}` : ''}`;
+        socket.emit('players:excel_imported', { addedCount, skippedDuplicates, categories: touchedCategories, unmatchedCategories });
+        socket.emit('admin:toast', { msg: summary });
     });
     socket.on('players:save', async ({ category, players } = {}) => {
         if (typeof category !== 'string' || !Array.isArray(players) || players.length > 500) return;
@@ -2104,6 +2755,25 @@ io.on('connection', (socket) => {
         }
 
         broadcastLeagueUpdate(hostId, targetLeague);
+        await immediateSaveToFirebase();
+    });
+
+    socket.on('admin:setCategoryLimit', async ({ id, teamAddLimit } = {}) => {
+        if (!id) return;
+        const hostId = socket.data.hostId || 'admin';
+        const targetLeague = getLeague(hostId);
+        const cat = (targetLeague.categories || []).find(c => c.id === id);
+        if (!cat) return;
+        cat.teamAddLimit = sanitizeCategoryTeamAddLimit(teamAddLimit);
+        if (hostId.toLowerCase() === 'admin') {
+            STATE.categories = targetLeague.categories;
+        }
+        broadcastLeagueUpdate(hostId, targetLeague);
+        io.to(`host:${hostId.toLowerCase()}`).emit('admin:toast', {
+            msg: cat.teamAddLimit > 0
+                ? `${cat.id} team add limit set to ${cat.teamAddLimit} player(s) per team`
+                : `${cat.id} team add limit set to Unlimited`
+        });
         await immediateSaveToFirebase();
     });
 
@@ -2259,7 +2929,16 @@ io.on('connection', (socket) => {
             }
         }
         if (newConfig.categories && Array.isArray(newConfig.categories)) {
-            targetLeague.categories = newConfig.categories;
+            targetLeague.categories = newConfig.categories
+                .filter(c => c && typeof c.id === 'string' && c.id.trim())
+                .map(c => ({
+                    ...c,
+                    id: c.id.trim().toUpperCase().slice(0, 40),
+                    name: String(c.name || c.id).trim().slice(0, 80),
+                    base: Math.max(0, Number(c.base) || 0),
+                    increment: Math.max(0, Number(c.increment) || 0),
+                    teamAddLimit: sanitizeCategoryTeamAddLimit(c.teamAddLimit)
+                }));
             if (hostId.toLowerCase() === 'admin') {
                 STATE.categories = targetLeague.categories;
             }

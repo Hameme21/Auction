@@ -547,13 +547,21 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .code-card { width: min(100%, 340px); min-height: 132px; border-radius: 18px; border: 1px solid rgba(120,183,255,0.28); background: linear-gradient(145deg, rgba(5,18,39,0.96), rgba(8,42,78,0.9)); display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 18px 55px rgba(0,8,28,0.46), inset 0 1px 0 rgba(255,255,255,0.08); position: relative; overflow: hidden; }
 .code-card.slot-machine { gap: 12px; padding: clamp(18px, 4vw, 30px); border-color: rgba(37,212,255,0.42); background: radial-gradient(circle at 50% 0%, rgba(37,212,255,0.22), transparent 34%), linear-gradient(145deg, rgba(5,18,39,0.98), rgba(7,28,54,0.96)); box-shadow: 0 20px 70px rgba(0,8,28,0.54), 0 0 46px rgba(47,125,246,0.18), inset 0 1px 0 rgba(255,255,255,0.1); }
 .code-card.slot-machine::before { content: ''; position: absolute; inset: 10px; border-radius: 14px; border: 1px solid rgba(37,212,255,0.18); pointer-events: none; }
-.live-admin-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; }
+.live-admin-toolbar { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
 .live-admin-toolbar .toolbar-copy { min-width: 0; }
 .live-admin-toolbar .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.lottery-toolbar-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lottery-modes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; width: 100%; }
+.lottery-mode-card { padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(4,16,32,0.72); display: flex; flex-direction: column; justify-content: space-between; gap: 10px; transition: all 0.2s; }
+.lottery-mode-card.is-active { border-color: rgba(102,255,99,0.58); background: linear-gradient(150deg, rgba(14,44,32,0.78), rgba(6,24,44,0.86)); box-shadow: 0 0 20px rgba(102,255,99,0.14); }
+.lottery-cat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.lottery-cat-chip { padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(71,233,255,0.28); background: rgba(71,233,255,0.08); color: var(--cyan); font-size: 10px; font-weight: 700; cursor: pointer; transition: all 0.15s; }
+.lottery-cat-chip:hover { background: rgba(71,233,255,0.18); border-color: rgba(71,233,255,0.55); }
+.lottery-cat-chip.is-active { background: #66ff63; color: #031321; border-color: #66ff63; }
 #liveAuctionMain { transition: gap 0.42s cubic-bezier(0.16,1,0.3,1); }
 #liveAuctionMain.is-revealing-player { gap: 0 !important; }
 #liveAuctionMain.is-revealing-player #liveShuffleToolbar { max-height: 0; opacity: 0; transform: translateY(-18px); margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; pointer-events: none; overflow: hidden; }
-#liveAuctionMain #liveShuffleToolbar { max-height: 120px; transition: max-height 0.44s cubic-bezier(0.16,1,0.3,1), opacity 0.28s ease, transform 0.38s cubic-bezier(0.16,1,0.3,1), padding 0.38s ease, border-width 0.38s ease; }
+#liveAuctionMain #liveShuffleToolbar { max-height: 520px; transition: max-height 0.44s cubic-bezier(0.16,1,0.3,1), opacity 0.28s ease, transform 0.38s cubic-bezier(0.16,1,0.3,1), padding 0.38s ease, border-width 0.38s ease; }
 #auctionIdleState { transition: max-height 0.48s cubic-bezier(0.16,1,0.3,1), opacity 0.26s ease, transform 0.44s cubic-bezier(0.16,1,0.3,1), min-height 0.44s ease; }
 #liveAuctionMain.is-revealing-player #auctionIdleState { max-height: 0; min-height: 0 !important; opacity: 0; transform: translateY(-34px) scale(0.985); pointer-events: none; overflow: hidden; }
 #liveAuctionMain.is-player-active #auctionIdleState.admin-code-active { min-height: clamp(230px, 34vh, 360px) !important; }
@@ -1660,13 +1668,44 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
       <div id="liveAuctionMain" style="display:flex;flex-direction:column;gap:14px;min-width:0;">
         <div id="badmintonDraftPanel" class="hidden glass" style="padding:20px;display:flex;flex-direction:column;gap:16px"></div>
         <div id="liveShuffleToolbar" class="hidden glass live-admin-toolbar">
-          <div class="toolbar-copy">
-            <h3 style="font-family:var(--font-display);font-size:15px;font-weight:700">Code Shuffle</h3>
-            <p style="color:var(--muted);font-size:11px;margin-top:3px">Reveal one hidden player code at a time</p>
+          <div class="lottery-toolbar-top">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <h3 style="font-family:var(--font-display);font-size:15px;font-weight:700">Live Bidding Lottery</h3>
+              <span id="activeLotteryModeBadge" class="chip chip-cyan" style="font-size:10px">Idle</span>
+            </div>
+            <div class="toolbar-actions">
+              <button type="button" id="btnResetLotteryCodes" class="ghost small" onclick="clearPlayerCodes()">Reset Codes</button>
+            </div>
           </div>
-          <div class="toolbar-actions">
-            <button class="btn-primary small" onclick="shufflePlayerCodes()">Shuffle Codes</button>
-            <button class="ghost small" onclick="clearPlayerCodes()">Reset Codes</button>
+          <div class="lottery-modes-grid">
+            <div id="lotteryCardGlobal" class="lottery-mode-card">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <strong style="font-family:var(--font-display);font-size:13px;color:white">1. Whole Database Lottery</strong>
+                  <span id="globalPoolBadge" class="chip chip-cyan" style="font-size:9px;padding:2px 7px">0 Available</span>
+                </div>
+                <p style="color:var(--muted);font-size:11px;margin-top:4px;line-height:1.45">Randomizes all categories together so a random player appears from a random category.</p>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" id="btnShuffleGlobal" class="btn-primary small" style="flex:1" onclick="shufflePlayerCodes()">🎲 Shuffle Whole Database</button>
+              </div>
+            </div>
+            <div id="lotteryCardCategory" class="lottery-mode-card">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                  <strong style="font-family:var(--font-display);font-size:13px;color:white">2. Category-Wise Lottery</strong>
+                  <span id="categoryPoolBadge" class="chip chip-emerald" style="font-size:9px;padding:2px 7px">Select Tier</span>
+                </div>
+                <p style="color:var(--muted);font-size:11px;margin-top:4px;line-height:1.45">Shuffle one category at a time so players from that category come out randomly.</p>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;gap:8px;align-items:center">
+                  <select id="shuffleCategorySelect" aria-label="Select category for lottery" style="margin:0;padding:7px 10px;font-size:12px;flex:1"></select>
+                  <button type="button" id="btnShuffleCategory" class="green small" onclick="shuffleCategoryCodes()">📂 Shuffle Category</button>
+                </div>
+                <div id="lotteryCategoryPills" class="lottery-cat-chips"></div>
+              </div>
+            </div>
           </div>
         </div>
         <div id="auctionIdleState" class="glass" style="flex:1;min-height:360px;display:flex;flex-direction:column;overflow:hidden">
@@ -1777,13 +1816,32 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
     </div>
 
     <div id="sectionPlayerDatabase" class="hidden" style="display:flex;flex-direction:column;gap:16px">
-      <div id="adminPlayerDatabaseConfig" class="hidden glass" style="padding:18px">
-        <div style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.15em;margin-bottom:14px">Tier Configurations</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end" class="cat-config-row">
-          <div style="flex:1;min-width:140px"><label>Category Name</label><input id="newCatId" placeholder="e.g. PLATINUM" style="margin-bottom:0"></div>
-          <div style="width:100px"><label>Base ৳</label><input id="newCatBase" type="number" placeholder="Base" style="margin-bottom:0"></div>
-          <div style="width:100px"><label>Bid Step ৳</label><input id="newCatInc" type="number" placeholder="Step" style="margin-bottom:0"></div>
-          <button id="btnAddCat" class="btn-primary small" style="align-self:flex-end;height:40px;padding:0 18px">Add Tier</button>
+      <div id="adminPlayerDatabaseConfig" class="hidden glass" style="padding:18px;display:flex;flex-direction:column;gap:16px">
+        <div>
+          <div style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.15em;margin-bottom:14px">Tier Configurations</div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end" class="cat-config-row">
+            <div style="flex:1;min-width:140px"><label for="newCatId">Category Name</label><input id="newCatId" placeholder="e.g. PLATINUM" style="margin-bottom:0"></div>
+            <div style="width:100px"><label for="newCatBase">Base ৳</label><input id="newCatBase" type="number" placeholder="Base" style="margin-bottom:0"></div>
+            <div style="width:100px"><label for="newCatInc">Bid Step ৳</label><input id="newCatInc" type="number" placeholder="Step" style="margin-bottom:0"></div>
+            <div style="width:130px"><label for="newCatTeamLimit">Team Add Limit</label><input id="newCatTeamLimit" type="number" min="0" placeholder="No limit" title="Max players each team can add (blank or 0 = no limit)" style="margin-bottom:0"></div>
+            <button id="btnAddCat" class="btn-primary small" style="align-self:flex-end;height:40px;padding:0 18px">Add Tier</button>
+          </div>
+        </div>
+        <div style="padding-top:14px;border-top:1px solid rgba(255,255,255,0.08)">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <div>
+              <div style="font-size:10px;color:var(--cyan);font-weight:800;text-transform:uppercase;letter-spacing:0.15em">📊 Import Players from Excel (.xlsx / .xls / .csv)</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">Upload an Excel sheet with columns (<code>Category</code>, <code>Name</code>, optional <code>Positions</code>), separate tabs per category, or category columns.</div>
+            </div>
+            <button type="button" class="ghost small" onclick="downloadSampleExcelTemplate()">📄 Sample Template</button>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+            <div style="flex:1;min-width:210px"><label for="excelPlayersFileInput">Excel / CSV File</label><input id="excelPlayersFileInput" type="file" accept=".xlsx,.xls,.csv" style="margin-bottom:0;padding:8px 10px;font-size:12px"></div>
+            <div style="min-width:190px;flex:0.8"><label for="excelTargetCategory">Target Category</label><select id="excelTargetCategory" style="margin-bottom:0;padding:9px 11px;font-size:12px"><option value="">Auto-detect Category (Sheet/Column)</option></select></div>
+            <label style="display:flex;align-items:center;gap:7px;margin:0 4px 8px;text-transform:none;letter-spacing:0;font-size:12px;color:var(--text);cursor:pointer"><input type="checkbox" id="excelCreateMissingCats" checked style="width:auto;margin:0"> Create missing categories</label>
+            <button type="button" id="btnImportExcel" class="green small" style="height:40px;padding:0 16px" onclick="importExcelPlayersFile()">📊 Import Excel</button>
+          </div>
+          <div id="excelImportStatus" style="font-size:11px;color:var(--muted);margin-top:8px"></div>
         </div>
       </div>
       <div id="categoriesContainer">
@@ -3806,9 +3864,12 @@ function makeCodeStageInnerHTML(next, includeAdminButton = false, codeAttrs = ''
   }
   const code = next.code || getPlayerCode(next.category, next.name);
   const isPrevOwned = STATE.previousOwners && STATE.previousOwners[`${next.category}:${next.name}`];
-  return `<div style="font-size:10px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:0.16em">Next player code</div>
+  const modeLabel = STATE.lotteryMode === 'category'
+    ? `Category Lottery (${STATE.lotteryCategory || next.category})`
+    : 'Whole Database Lottery';
+  return `<div style="font-size:10px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:0.16em">${escapeHTML(modeLabel)} · Next player code</div>
     ${makeCasinoCodeValue(code, codeAttrs)}
-    <div class="code-clue" ${clueAttrs}>${next.category} category${next.isUnsold ? ' · unsold return' : ''}${isPrevOwned ? ' · RTM eligible' : ''}</div>
+    <div class="code-clue" ${clueAttrs}>${escapeHTML(next.category)} category${next.isUnsold ? ' · unsold return' : ''}${isPrevOwned ? ' · RTM eligible' : ''}</div>
     ${includeAdminButton ? `<button class="btn-primary" id="btnRevealCode" onclick="revealShuffledCode()">Show Player</button>` : ''}`;
 }
 
@@ -3844,8 +3905,89 @@ function renderLiveIdleCode() {
   idle.innerHTML = makePublicCodeStage(getNextQueuedPlayer(), false);
 }
 
+function getAvailableCountsByCategory() {
+  const counts = {};
+  let total = 0;
+  (STATE.categories || []).forEach(c => {
+    const list = (STATE.playersSnapshot?.[c.id] || []).filter(p => !STATE.teams.some(t => teamHasPurchasedPlayer(t, c.id, p.name)));
+    counts[c.id] = list.length;
+    total += list.length;
+  });
+  return { counts, total };
+}
+
+function renderLotteryModesToolbar() {
+  if (CURRENT_USER.role !== 'admin') return;
+  const sel = document.getElementById('shuffleCategorySelect');
+  const pillsEl = document.getElementById('lotteryCategoryPills');
+  const globalBadge = document.getElementById('globalPoolBadge');
+  const catBadge = document.getElementById('categoryPoolBadge');
+  const modeBadge = document.getElementById('activeLotteryModeBadge');
+  const globalCard = document.getElementById('lotteryCardGlobal');
+  const catCard = document.getElementById('lotteryCardCategory');
+  const { counts, total } = getAvailableCountsByCategory();
+  const cats = STATE.categories || [];
+  const prevSel = sel?.value;
+  if (sel) {
+    sel.innerHTML = '';
+    if (!cats.length) {
+      sel.innerHTML = '<option value="">No categories</option>';
+    } else {
+      cats.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = `${c.id} (${counts[c.id] || 0} available)`;
+        sel.appendChild(opt);
+      });
+      if (prevSel && cats.some(c => c.id === prevSel)) sel.value = prevSel;
+      else if (STATE.lotteryMode === 'category' && STATE.lotteryCategory && cats.some(c => c.id === STATE.lotteryCategory)) sel.value = STATE.lotteryCategory;
+      else sel.value = cats[0].id;
+    }
+    sel.onchange = () => {
+      if (catBadge) catBadge.textContent = sel.value ? `${counts[sel.value] || 0} Available` : 'Select Tier';
+    };
+  }
+  if (globalBadge) globalBadge.textContent = `${total} Available (${cats.length} Cat${cats.length === 1 ? '' : 's'})`;
+  if (catBadge) catBadge.textContent = sel?.value ? `${counts[sel.value] || 0} Available` : 'Select Tier';
+
+  const hasQueue = (STATE.lotteryQueue || []).length > 0 && !!getNextQueuedPlayer();
+  const activeMode = hasQueue ? (STATE.lotteryMode === 'category' ? 'category' : 'global') : null;
+  globalCard?.classList.toggle('is-active', activeMode === 'global');
+  catCard?.classList.toggle('is-active', activeMode === 'category');
+
+  if (modeBadge) {
+    if (activeMode === 'category') {
+      modeBadge.className = 'chip chip-emerald';
+      modeBadge.textContent = `Active: Category Lottery · ${STATE.lotteryCategory || ''}`;
+    } else if (activeMode === 'global') {
+      modeBadge.className = 'chip chip-cyan';
+      modeBadge.textContent = 'Active: Whole Database Lottery';
+    } else {
+      modeBadge.className = 'chip chip-cyan';
+      modeBadge.textContent = 'Idle · Pick Lottery Mode';
+    }
+  }
+
+  if (pillsEl) {
+    pillsEl.innerHTML = '';
+    cats.forEach(c => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isActiveCat = activeMode === 'category' && STATE.lotteryCategory === c.id;
+      btn.className = `lottery-cat-chip${isActiveCat ? ' is-active' : ''}`;
+      btn.textContent = `${c.id} (${counts[c.id] || 0})`;
+      btn.onclick = () => {
+        if (sel) sel.value = c.id;
+        shuffleCategoryCodes(c.id);
+      };
+      pillsEl.appendChild(btn);
+    });
+  }
+}
+
 function renderLiveAdminQueue() {
   if (CURRENT_USER.role !== 'admin') return;
+  renderLotteryModesToolbar();
   const container = document.getElementById('queuePlayersList');
   const idleState = document.getElementById('auctionIdleState');
   container.innerHTML = '';
@@ -3869,7 +4011,10 @@ function renderLiveAdminQueue() {
   }
   const next = getNextQueuedPlayer();
   if (!next) {
-      container.innerHTML = '<div class="code-stage"><div style="font-size:36px;color:var(--emerald)">✓</div><div style="color:var(--emerald);font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.14em">All prospects drafted.</div></div>';
+      const doneCopy = STATE.lotteryMode === 'category' && STATE.lotteryCategory
+        ? `All prospects in ${escapeHTML(STATE.lotteryCategory)} drafted.`
+        : 'All prospects drafted.';
+      container.innerHTML = `<div class="code-stage"><div style="font-size:36px;color:var(--emerald)">✓</div><div style="color:var(--emerald);font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.14em">${doneCopy}</div></div>`;
       return;
   }
   container.innerHTML = makePublicCodeStage(next, true);
@@ -3877,12 +4022,25 @@ function renderLiveAdminQueue() {
 
 window.shufflePlayerCodes = () => {
   if (CURRENT_USER.role === 'admin' && activePlayer) allowActivePlayerCodeQueue = true;
+  STATE.lotteryMode = 'global';
+  STATE.lotteryCategory = null;
   if (CURRENT_USER.role === 'admin') renderLiveAdminQueue();
-  socket.emit('admin:shuffle_codes');
+  socket.emit('admin:shuffle_codes', { mode: 'global' });
+};
+window.shuffleCategoryCodes = (explicitCat = null) => {
+  const catId = explicitCat || document.getElementById('shuffleCategorySelect')?.value || '';
+  if (!catId) return showToast('⚠️ Select a category first');
+  if (CURRENT_USER.role === 'admin' && activePlayer) allowActivePlayerCodeQueue = true;
+  STATE.lotteryMode = 'category';
+  STATE.lotteryCategory = catId;
+  if (CURRENT_USER.role === 'admin') renderLiveAdminQueue();
+  socket.emit('admin:shuffle_codes', { mode: 'category', category: catId });
 };
 window.clearPlayerCodes = () => {
   allowActivePlayerCodeQueue = CURRENT_USER.role === 'admin' && !!activePlayer;
   STATE.lotteryQueue = [];
+  STATE.lotteryMode = 'global';
+  STATE.lotteryCategory = null;
   STATE.codeShuffleActive = false;
   const revealCode = document.getElementById('liveRevealCode');
   if (revealCode) revealCode.textContent = '';
@@ -4061,32 +4219,171 @@ function renderMyTeam() {
   div.appendChild(grid);
 }
 
+function sanitizeTeamAddLimit(raw) {
+  if (raw === '' || raw === null || raw === undefined) return 0;
+  const n = Math.floor(Number(raw));
+  return (Number.isFinite(n) && n > 0) ? Math.min(n, 500) : 0;
+}
+
+window.saveCategoryLimit = (catId, rawLimit) => {
+  const limit = sanitizeTeamAddLimit(rawLimit);
+  socket.emit('admin:setCategoryLimit', { id: catId, teamAddLimit: limit });
+};
+
+window.downloadSampleExcelTemplate = () => {
+  const cats = (STATE.categories && STATE.categories.length) ? STATE.categories : [{ id: 'PLATINUM' }, { id: 'GOLD' }];
+  const posExample = getCurrentSport() === 'football' ? 'Forward,Midfield' : getCurrentSport() === 'badminton' ? 'Singles' : 'All-Rounder';
+  const rows = [['Category', 'Name', 'Positions']];
+  cats.slice(0, 3).forEach((c, idx) => {
+    rows.push([c.id, `Sample Player ${idx * 2 + 1}`, posExample]);
+    rows.push([c.id, `Sample Player ${idx * 2 + 2}`, '']);
+  });
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(rows.map(r => r.map(csvEscape).join(',')).join('\n'));
+  a.download = 'players_category_template.csv';
+  a.click();
+};
+
+window.importExcelPlayersFile = async (explicitFile = null, explicitCat = null) => {
+  const isAdmin = CURRENT_USER.role === 'admin';
+  const input = explicitFile ? null : document.getElementById(isAdmin ? 'excelPlayersFileInput' : 'teamExcelFileInput');
+  const file = explicitFile || input?.files?.[0];
+  const statusEl = document.getElementById(isAdmin ? 'excelImportStatus' : 'teamSubmitStatus');
+  if (!file) {
+    showToast('⚠️ Choose an Excel (.xlsx / .xls) or .csv file first');
+    return;
+  }
+  if (!/\.(xlsx|xls|csv|txt)$/i.test(file.name)) {
+    showToast('⚠️ Please choose a .xlsx, .xls, or .csv file');
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    showToast('⚠️ File exceeds 2 MB maximum size');
+    return;
+  }
+  if (statusEl) statusEl.textContent = `Importing ${file.name}…`;
+  const targetCategory = explicitCat !== null
+    ? explicitCat
+    : (isAdmin
+        ? (document.getElementById('excelTargetCategory')?.value || '')
+        : (document.getElementById('submitCategory')?.value || ''));
+  const createMissingCategories = isAdmin && !targetCategory && !!document.getElementById('excelCreateMissingCats')?.checked;
+  const buf = await file.arrayBuffer();
+  socket.emit('players:import_excel', { fileName: file.name, data: buf, targetCategory, createMissingCategories });
+  if (input) input.value = '';
+};
+
+socket.on('players:excel_imported', (res) => {
+  const msg = `✅ Imported ${res?.addedCount || 0} player(s) across ${(res?.categories || []).length} categor${(res?.categories || []).length === 1 ? 'y' : 'ies'}${res?.skippedDuplicates ? ` (${res.skippedDuplicates} duplicate skipped)` : ''}.`;
+  const el = document.getElementById(CURRENT_USER.role === 'admin' ? 'excelImportStatus' : 'teamSubmitStatus');
+  if (el) { el.style.color = 'var(--emerald)'; el.textContent = msg; }
+});
+socket.on('players:excel_error', (err) => {
+  const el = document.getElementById(CURRENT_USER.role === 'admin' ? 'excelImportStatus' : 'teamSubmitStatus');
+  if (el) { el.style.color = 'var(--danger)'; el.textContent = err?.msg || 'Import failed'; }
+});
+socket.on('team:database_error', (msg) => {
+  const el = document.getElementById('teamSubmitStatus');
+  if (el) { el.style.color = 'var(--danger)'; el.textContent = msg || 'Submission rejected'; }
+});
+
+function refreshExcelCategoryDropdown() {
+  const sel = document.getElementById('excelTargetCategory');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">Auto-detect Category (Sheet/Column)</option>';
+  (STATE.categories || []).forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = `${c.id}${c.name && c.name !== c.id ? ` (${c.name})` : ''}`;
+    sel.appendChild(opt);
+  });
+  if (prev && (STATE.categories || []).some(c => c.id === prev)) sel.value = prev;
+}
+
+function getTeamSubmittedCountInCategory(catId, teamId = CURRENT_USER.teamId) {
+  const tid = String(teamId || '').toUpperCase();
+  if (!tid) return 0;
+  return (STATE.playersSnapshot?.[catId] || []).filter(p => String(p.submittedBy || '').toUpperCase() === tid).length;
+}
+
+function updateTeamSubmitLimitInfo(selectEl) {
+  const infoEl = document.getElementById('teamSubmitLimitInfo');
+  if (!infoEl || !selectEl) return;
+  const catId = selectEl.value;
+  const cat = (STATE.categories || []).find(c => c.id === catId);
+  if (!cat) { infoEl.textContent = ''; return; }
+  const limit = sanitizeTeamAddLimit(cat.teamAddLimit);
+  const added = getTeamSubmittedCountInCategory(catId);
+  if (limit <= 0) {
+    infoEl.style.color = 'var(--cyan)';
+    infoEl.textContent = `${cat.id}: No limit per team (your team added ${added})`;
+  } else {
+    const remaining = Math.max(0, limit - added);
+    infoEl.style.color = remaining > 0 ? 'var(--emerald)' : 'var(--amber)';
+    infoEl.textContent = `${cat.id}: Limit ${limit} per team · Added ${added}/${limit} · ${remaining} remaining`;
+  }
+}
+
 function renderDatabase() {
+  refreshExcelCategoryDropdown();
   const container = document.getElementById('categoriesContainer');
   container.innerHTML = '';
   const isAdmin = CURRENT_USER.role === 'admin';
   if (CURRENT_USER.role === 'team') {
     const submit = document.createElement('form'); submit.className='glass'; submit.style.cssText='padding:20px;margin-bottom:20px';
-    submit.innerHTML='<h3 style="font-size:24px;margin-bottom:12px">Submit your player database</h3><p style="color:var(--muted);margin-bottom:16px">Add one player per line. Your players will join this tournament auction pool.</p><label for="submitCategory">Category</label><select id="submitCategory"></select><label for="submitNames">Player names</label><textarea id="submitNames" required rows="4" placeholder="One player name per line"></textarea><button class="btn-primary">Submit players</button>';
+    submit.innerHTML='<h3 style="font-size:24px;margin-bottom:12px">Submit your player database</h3><p style="color:var(--muted);margin-bottom:14px">Add players by typing one per line or importing an Excel/CSV sheet for a category.</p><label for="submitCategory">Category</label><select id="submitCategory"></select><div id="teamSubmitLimitInfo" style="font-size:12px;font-weight:700;margin:-6px 0 12px"></div><label for="submitNames">Player names</label><textarea id="submitNames" required rows="4" placeholder="One player name per line"></textarea><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button type="submit" class="btn-primary">Submit players</button><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="file" id="teamExcelFileInput" accept=".xlsx,.xls,.csv" style="width:auto;max-width:220px;margin:0;padding:7px 9px;font-size:11px"><button type="button" class="ghost small" onclick="importExcelPlayersFile()">📊 Import Excel</button></div></div><div id="teamSubmitStatus" style="font-size:12px;margin-top:10px"></div>';
     const select=submit.querySelector('select'); STATE.categories.forEach(cat=>select.add(new Option(cat.name,cat.id)));
+    select.onchange = () => updateTeamSubmitLimitInfo(select);
+    updateTeamSubmitLimitInfo(select);
     submit.onsubmit=event=>{event.preventDefault();socket.emit('team:submit_database',{category:select.value,names:submit.querySelector('textarea').value.split(/\r?\n/).map(n=>n.trim()).filter(Boolean)});};container.append(submit);
   }
   if (!STATE.categories.length) { container.innerHTML = '<div style="color:var(--muted);font-size:12px">No categories established.</div>'; return; }
   STATE.categories.forEach(cat => {
+    const teamLimit = sanitizeTeamAddLimit(cat.teamAddLimit);
+    const limitChipText = teamLimit > 0 ? `Team Limit: Max ${teamLimit}` : 'Team Limit: No Limit';
     const wrap = document.createElement('div');
     wrap.style.cssText = 'background:rgba(13,17,23,0.8);border:1px solid rgba(255,255,255,0.06);border-radius:var(--radius-lg);padding:20px;margin-bottom:18px';
     wrap.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,0.06);flex-wrap:wrap;gap:8px">
-      <h3 style="font-family:var(--font-display);font-size:1rem;font-weight:800;color:white">${cat.id}</h3>
-      <div style="display:flex;align-items:center;gap:8px">
-        <span class="chip chip-cyan">Base ৳${cat.base} · Step ৳${cat.increment}</span>
-        ${isAdmin ? `<button class="red small" onclick="deleteCat('${cat.id}')" style="padding:3px 10px;font-size:11px">Drop</button>` : ''}
+      <h3 style="font-family:var(--font-display);font-size:1rem;font-weight:800;color:white">${escapeHTML(cat.id)}</h3>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="chip chip-cyan">Base ৳${Number(cat.base) || 0} · Step ৳${Number(cat.increment) || 0}</span>
+        <span class="chip ${teamLimit > 0 ? 'chip-amber' : 'chip-emerald'} cat-limit-badge">${escapeHTML(limitChipText)}</span>
+        ${isAdmin ? `<button class="red small" onclick="deleteCat('${escapeHTML(cat.id)}')" style="padding:3px 10px;font-size:11px">Drop</button>` : ''}
       </div>
     </div>
-    ${isAdmin ? `<div style="display:flex;gap:8px;margin-bottom:16px;align-items:center;background:rgba(0,0,0,0.2);padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.05)">
-      <button onclick="openPlayerEdit('${cat.id}')" class="green small" style="font-size:11px">+ Add Player</button>
-      <button onclick="clearCat('${cat.id}')" class="ghost small" style="color:var(--danger);border-color:rgba(239,68,68,0.2);font-size:11px">Wipe List</button>
+    ${isAdmin ? `<div style="display:flex;gap:8px;margin-bottom:16px;align-items:center;flex-wrap:wrap;justify-content:space-between;background:rgba(0,0,0,0.2);padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.05)">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <button onclick="openPlayerEdit('${escapeHTML(cat.id)}')" class="green small" style="font-size:11px">+ Add Player</button>
+        <label class="ghost small cat-excel-upload-lbl" style="margin:0;padding:6px 11px;border-radius:8px;border:1px solid rgba(71,233,255,0.28);color:var(--cyan);cursor:pointer;display:inline-flex;align-items:center;gap:5px;font-size:11px;text-transform:none;letter-spacing:0">📊 Import Excel<input type="file" accept=".xlsx,.xls,.csv" class="hidden cat-excel-input"></label>
+        <button onclick="clearCat('${escapeHTML(cat.id)}')" class="ghost small" style="color:var(--danger);border-color:rgba(239,68,68,0.2);font-size:11px">Wipe List</button>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+        <label style="margin:0;font-size:10px;color:var(--muted);white-space:nowrap">Max Team Adds:</label>
+        <input type="number" min="0" class="cat-limit-input" value="${teamLimit > 0 ? teamLimit : ''}" placeholder="No limit" style="width:92px;margin:0;padding:5px 8px;font-size:12px">
+        <button type="button" class="ghost small cat-limit-save" style="font-size:11px;padding:5px 10px;border-color:rgba(102,255,99,0.3);color:#66ff63">Save Limit</button>
+      </div>
     </div>` : ''}
-    <div id="playersList-${cat.id}" class="player-grid-lg"></div>`;
+    <div id="playersList-${escapeHTML(cat.id)}" class="player-grid-lg"></div>`;
+    if (isAdmin) {
+      const limInput = wrap.querySelector('.cat-limit-input');
+      const limBtn = wrap.querySelector('.cat-limit-save');
+      if (limBtn && limInput) {
+        limBtn.onclick = () => saveCategoryLimit(cat.id, limInput.value);
+        limInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveCategoryLimit(cat.id, limInput.value); } });
+      }
+      const catExcelInput = wrap.querySelector('.cat-excel-input');
+      if (catExcelInput) {
+        catExcelInput.onchange = async () => {
+          const f = catExcelInput.files?.[0];
+          try {
+            if (f) await importExcelPlayersFile(f, cat.id);
+          } finally {
+            catExcelInput.value = '';
+          }
+        };
+      }
+    }
     container.appendChild(wrap);
     const plC = document.getElementById(`playersList-${cat.id}`);
     const players = STATE.playersSnapshot[cat.id] || [];
@@ -4852,11 +5149,12 @@ document.getElementById('btnAddCat').onclick = () => {
   const id = document.getElementById('newCatId').value.trim().toUpperCase();
   const base = Number(document.getElementById('newCatBase').value) || 0;
   const inc = Number(document.getElementById('newCatInc').value) || 0;
+  const teamAddLimit = sanitizeTeamAddLimit(document.getElementById('newCatTeamLimit')?.value);
   const validNums = getCurrentSport() === 'badminton' ? (base >= 0 && inc >= 0) : (base > 0 && inc > 0);
   if (id && validNums) {
-    STATE.categories.push({ id, base, increment: inc });
+    STATE.categories.push({ id, name: id, base, increment: inc, teamAddLimit });
     socket.emit('admin:updateConfig', { categories: STATE.categories });
-    ['newCatId','newCatBase','newCatInc'].forEach(x => document.getElementById(x).value = '');
+    ['newCatId','newCatBase','newCatInc','newCatTeamLimit'].forEach(x => { const el = document.getElementById(x); if (el) el.value = ''; });
   } else showToast('❌ Complete config required');
 };
 
@@ -5010,7 +5308,11 @@ document.getElementById('btnConfirmRTM').onclick = (e) => {
   document.getElementById('rtmActionOverlay').classList.add('hidden');
 };
 
-const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+const csvEscape = (v) => {
+  let str = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(str) && !/^-[0-9]+(\.[0-9]+)?$/.test(str)) str = "'" + str;
+  return `"${str.replace(/"/g, '""')}"`;
+};
 const dlCSV = () => {
   let r = [['Tier','Player','Positions','Base','Sold Price','Status','Type','Buyer']];
   STATE.categories.forEach(c => {

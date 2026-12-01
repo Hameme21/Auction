@@ -4,8 +4,96 @@ const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { io } = require('socket.io-client');
 const { chromium } = require('playwright');
+
+function buildTestXlsxBuffer(sheets) {
+  const xmlEsc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const colName = idx => {
+    let s = '', n = idx + 1;
+    while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
+    return s;
+  };
+  const shared = [];
+  const sharedMap = new Map();
+  const strIdx = val => {
+    const key = String(val);
+    if (!sharedMap.has(key)) { sharedMap.set(key, shared.length); shared.push(key); }
+    return sharedMap.get(key);
+  };
+
+  const entries = [];
+  entries.push({
+    name: '[Content_Types].xml',
+    data: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>`)
+  });
+  const sheetRefs = sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('');
+  entries.push({
+    name: 'xl/_rels/workbook.xml.rels',
+    data: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheetRefs}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`)
+  });
+  const sheetNodes = sheets.map((s, i) => `<sheet name="${xmlEsc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('');
+  entries.push({
+    name: 'xl/workbook.xml',
+    data: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheetNodes}</sheets></workbook>`)
+  });
+
+  sheets.forEach((sheet, idx) => {
+    const rowXml = sheet.rows.map((row, rIdx) => {
+      const cells = row.map((val, cIdx) => `<c r="${colName(cIdx)}${rIdx + 1}" t="s"><v>${strIdx(val)}</v></c>`).join('');
+      return `<row r="${rIdx + 1}">${cells}</row>`;
+    }).join('');
+    entries.push({
+      name: `xl/worksheets/sheet${idx + 1}.xml`,
+      data: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rowXml}</sheetData></worksheet>`)
+    });
+  });
+
+  const siXml = shared.map(s => `<si><t>${xmlEsc(s)}</t></si>`).join('');
+  entries.push({
+    name: 'xl/sharedStrings.xml',
+    data: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${shared.length}" uniqueCount="${shared.length}">${siXml}</sst>`)
+  });
+
+  const localParts = [];
+  const cdParts = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const nameBuf = Buffer.from(entry.name, 'utf8');
+    const compressed = zlib.deflateRawSync(entry.data);
+    const lfh = Buffer.alloc(30 + nameBuf.length);
+    lfh.writeUInt32LE(0x04034b50, 0);
+    lfh.writeUInt16LE(20, 4);
+    lfh.writeUInt16LE(8, 8);
+    lfh.writeUInt32LE(compressed.length, 18);
+    lfh.writeUInt32LE(entry.data.length, 22);
+    lfh.writeUInt16LE(nameBuf.length, 26);
+    nameBuf.copy(lfh, 30);
+    localParts.push(lfh, compressed);
+
+    const cdh = Buffer.alloc(46 + nameBuf.length);
+    cdh.writeUInt32LE(0x02014b50, 0);
+    cdh.writeUInt16LE(20, 4);
+    cdh.writeUInt16LE(20, 6);
+    cdh.writeUInt16LE(8, 10);
+    cdh.writeUInt32LE(compressed.length, 20);
+    cdh.writeUInt32LE(entry.data.length, 24);
+    cdh.writeUInt16LE(nameBuf.length, 28);
+    cdh.writeUInt32LE(offset, 42);
+    nameBuf.copy(cdh, 46);
+    cdParts.push(cdh);
+    offset += lfh.length + compressed.length;
+  }
+  const cdBuf = Buffer.concat(cdParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...localParts, cdBuf, eocd]);
+}
 
 const dataFile = path.join(os.tmpdir(), `auction-pir-test-${process.pid}.json`);
 const url = 'http://127.0.0.1:3109';
@@ -591,8 +679,184 @@ async function stop() {
   assert.equal(bmRestored.state.badmintonDraft.phase, 'completed');
   assert.equal(bmRestored.state.badmintonDraft.picks.length, 3);
 
+  // Case 8: Direct Excel (.xlsx + .csv) category-wise player import & per-category Team Add Limits (blank/0 = unlimited)
+  const excelAdminCtx = await browser.newContext();
+  const excelAdminPage = await excelAdminCtx.newPage();
+  excelAdminPage.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await excelAdminPage.goto(url);
+  await excelAdminPage.getByRole('button', { name: '+ Create auction room', exact: true }).click();
+  await excelAdminPage.locator('#roomName').fill('Excel Import League');
+  await excelAdminPage.locator('#roomAdminPassword').fill('excel-pass-2026');
+  await excelAdminPage.getByRole('button', { name: 'Create room & set up tournament' }).click();
+  await excelAdminPage.waitForSelector('#appContainer:not(.hidden)');
+
+  const excelSession = await excelAdminPage.evaluate(() => JSON.parse(localStorage.getItem('auctioncmd.session.v1')));
+  const excelRoomId = excelSession.username;
+  const excelAdmin = await connect();
+  p = event(excelAdmin, 'manager:logged_in');
+  excelAdmin.emit('manager:login', { username: excelRoomId, password: 'excel-pass-2026' });
+  await p;
+
+  p = event(excelAdmin, 'state:updated');
+  excelAdmin.emit('admin:updateConfig', {
+    teams: [
+      { id: 'T1', name: 'Tigers', password: 't1-pass', purse: 500 },
+      { id: 'T2', name: 'Lions', password: 't2-pass', purse: 500 }
+    ]
+  });
+  await p;
+
+  await excelAdminPage.evaluate(() => showSection('sectionPlayerDatabase'));
+  await excelAdminPage.waitForSelector('#excelPlayersFileInput');
+
+  // Upload real multi-category .xlsx workbook via UI (including existing CAT_BAT/CAT_BOWL + auto-created PLATINUM)
+  const xlsxBuf = buildTestXlsxBuffer([
+    {
+      name: 'PlayersPool',
+      rows: [
+        ['Category', 'Player Name', 'Positions'],
+        ['CAT_BAT', 'Tamim Iqbal', 'Opener,Captain'],
+        ['CAT_BAT', '=Shakib Formula', 'All-Rounder'],
+        ['CAT_BOWL', 'Taskin Ahmed', 'Fast Bowler'],
+        ['PLATINUM', 'Mahmudullah', 'Finisher']
+      ]
+    }
+  ]);
+  const xlsxPath = path.join(os.tmpdir(), `players-test-${process.pid}.xlsx`);
+  fs.writeFileSync(xlsxPath, xlsxBuf);
+
+  await excelAdminPage.locator('#excelPlayersFileInput').setInputFiles(xlsxPath);
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => (STATE.playersSnapshot?.PLATINUM || []).some(x => x.name === 'Mahmudullah')),
+    excelAdminPage.locator('#btnImportExcel').click()
+  ]);
+  const afterXlsxState = await excelAdminPage.evaluate(() => STATE);
+  fs.unlinkSync(xlsxPath);
+
+  assert.equal(afterXlsxState.playersSnapshot.CAT_BAT.some(x => x.name === 'Tamim Iqbal' && x.positions.includes('Opener')), true);
+  assert.equal(afterXlsxState.playersSnapshot.CAT_BAT.some(x => x.name === 'Shakib Formula'), true);
+  assert.equal(afterXlsxState.playersSnapshot.CAT_BOWL.some(x => x.name === 'Taskin Ahmed'), true);
+  assert.equal(afterXlsxState.categories.some(c => c.id === 'PLATINUM'), true);
+  assert.equal(afterXlsxState.playersSnapshot.PLATINUM.some(x => x.name === 'Mahmudullah'), true);
+
+  // Per-category CSV import into CAT_WK
+  const csvPath = path.join(os.tmpdir(), `wk-test-${process.pid}.csv`);
+  fs.writeFileSync(csvPath, 'Mushfiqur Rahim\nLiton Das\n');
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => (STATE.playersSnapshot?.CAT_WK || []).length === 2),
+    excelAdminPage.locator('#playersList-CAT_WK').locator('..').locator('.cat-excel-input').setInputFiles(csvPath)
+  ]);
+  const afterCsvCat = await excelAdminPage.evaluate(() => STATE);
+  fs.unlinkSync(csvPath);
+  assert.deepEqual(afterCsvCat.playersSnapshot.CAT_WK.map(x => x.name), ['Mushfiqur Rahim', 'Liton Das']);
+
+  // Admin sets Team Add Limit = 2 on CAT_BAT via Player DB card UI; CAT_BOWL stays blank (0 = unlimited)
+  const batCard = excelAdminPage.locator('#playersList-CAT_BAT').locator('..');
+  await batCard.locator('.cat-limit-input').fill('2');
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => (STATE.categories.find(c => c.id === 'CAT_BAT')?.teamAddLimit || 0) === 2),
+    batCard.locator('.cat-limit-save').click()
+  ]);
+  const afterLimitSave = await excelAdminPage.evaluate(() => STATE);
+  assert.equal(afterLimitSave.categories.find(c => c.id === 'CAT_BAT').teamAddLimit, 2);
+  assert.equal(afterLimitSave.categories.find(c => c.id === 'CAT_BOWL').teamAddLimit || 0, 0);
+
+  // Team T1 & Team T2 connect
+  const exT1Sock = await connect();
+  p = event(exT1Sock, 'auction:enter');
+  exT1Sock.emit('team:login', { hostId: excelRoomId, role: 'team', teamId: 'T1', password: 't1-pass' });
+  await p;
+
+  const exT2Sock = await connect();
+  p = event(exT2Sock, 'auction:enter');
+  exT2Sock.emit('team:login', { hostId: excelRoomId, role: 'team', teamId: 'T2', password: 't2-pass' });
+  await p;
+
+  // T1 adds 2 players to CAT_BAT -> succeeds
+  p = event(exT1Sock, 'team:database_saved');
+  exT1Sock.emit('team:submit_database', { category: 'CAT_BAT', names: ['T1 Player A', 'T1 Player B'] });
+  const t1Save1 = await p;
+  assert.equal(t1Save1.count, 2);
+
+  // T1 tries adding a 3rd player to CAT_BAT via text submit -> blocked by limit 2
+  p = event(exT1Sock, 'team:database_error');
+  exT1Sock.emit('team:submit_database', { category: 'CAT_BAT', names: ['T1 Player C'] });
+  const t1ErrText = await p;
+  assert.match(t1ErrText, /limit reached/i);
+
+  // T1 tries adding a 3rd player to CAT_BAT via Excel upload -> also blocked by limit 2
+  p = event(exT1Sock, 'players:excel_error');
+  exT1Sock.emit('players:import_excel', { fileName: 'extra.csv', data: Buffer.from('T1 Player C\n'), targetCategory: 'CAT_BAT' });
+  const t1ErrXlsx = await p;
+  assert.match(t1ErrXlsx.msg, /limit reached/i);
+
+  // T2 still gets its own 2-player quota in CAT_BAT
+  p = event(exT2Sock, 'team:database_saved');
+  exT2Sock.emit('team:submit_database', { category: 'CAT_BAT', names: ['T2 Player A', 'T2 Player B'] });
+  assert.equal((await p).count, 2);
+
+  // CAT_BOWL has limit 0 (blank / no limit), so T1 can add 3 players there cleanly
+  p = event(exT1Sock, 'team:database_saved');
+  exT1Sock.emit('team:submit_database', { category: 'CAT_BOWL', names: ['T1 Bowl 1', 'T1 Bowl 2', 'T1 Bowl 3'] });
+  assert.equal((await p).count, 3);
+
+  // Clear CAT_BAT limit (0 / blank = no limit) -> T1 can now add another player!
+  await batCard.locator('.cat-limit-input').fill('0');
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => (STATE.categories.find(c => c.id === 'CAT_BAT')?.teamAddLimit || 0) === 0),
+    batCard.locator('.cat-limit-save').click()
+  ]);
+  const afterClearLim = await excelAdminPage.evaluate(() => STATE);
+  assert.equal(afterClearLim.categories.find(c => c.id === 'CAT_BAT').teamAddLimit, 0);
+
+  p = event(exT1Sock, 'team:database_saved');
+  exT1Sock.emit('team:submit_database', { category: 'CAT_BAT', names: ['T1 Player C'] });
+  assert.equal((await p).count, 1);
+
+  // Case 9: Dual Live Bidding Lotteries in Admin Panel (1. Whole Database Lottery, 2. Category-Wise Lottery)
+  await excelAdminPage.evaluate(() => showSection('sectionLiveAuction'));
+  await excelAdminPage.waitForSelector('#lotteryCardGlobal');
+  await excelAdminPage.waitForSelector('#lotteryCardCategory');
+  assert.equal(await excelAdminPage.locator('#lotteryCardGlobal').isVisible(), true);
+  assert.equal(await excelAdminPage.locator('#lotteryCardCategory').isVisible(), true);
+
+  // 1) Whole Database Randomized Lottery (draws from across all categories)
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => STATE.lotteryMode === 'global' && (STATE.lotteryQueue || []).length >= 10),
+    excelAdminPage.locator('#btnShuffleGlobal').click()
+  ]);
+  const globalCats = await excelAdminPage.evaluate(() => [...new Set((STATE.lotteryQueue || []).map(x => x.category))]);
+  assert.equal(globalCats.includes('CAT_BAT') && globalCats.includes('CAT_BOWL') && globalCats.includes('CAT_WK') && globalCats.includes('PLATINUM'), true);
+  assert.equal((await excelAdminPage.locator('#activeLotteryModeBadge').textContent()).includes('Whole Database Lottery'), true);
+  assert.equal(await excelAdminPage.locator('#lotteryCardGlobal.is-active').isVisible(), true);
+
+  // 2) Category-Wise Lottery (PLATINUM via dropdown + CAT_WK via quick pill)
+  await excelAdminPage.locator('#shuffleCategorySelect').selectOption('PLATINUM');
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => STATE.lotteryMode === 'category' && STATE.lotteryCategory === 'PLATINUM' && (STATE.lotteryQueue || []).length === 1),
+    excelAdminPage.locator('#btnShuffleCategory').click()
+  ]);
+  const platQueue = await excelAdminPage.evaluate(() => STATE.lotteryQueue);
+  assert.deepEqual(platQueue.map(x => x.name), ['Mahmudullah']);
+  assert.equal((await excelAdminPage.locator('#activeLotteryModeBadge').textContent()).includes('Category Lottery · PLATINUM'), true);
+  assert.equal(await excelAdminPage.locator('#lotteryCardCategory.is-active').isVisible(), true);
+
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => STATE.lotteryMode === 'category' && STATE.lotteryCategory === 'CAT_WK' && (STATE.lotteryQueue || []).length === 2),
+    excelAdminPage.locator('#lotteryCategoryPills .lottery-cat-chip', { hasText: 'CAT_WK' }).click()
+  ]);
+  const wkQueue = await excelAdminPage.evaluate(() => STATE.lotteryQueue);
+  assert.equal(wkQueue.every(x => x.category === 'CAT_WK'), true);
+  await excelAdminPage.locator('#btnRevealCode').click();
+  await excelAdminPage.waitForFunction(() => activePlayer && activePlayer.category === 'CAT_WK' && !document.getElementById('livePlayerBody').classList.contains('is-preparing-player'));
+
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => !activePlayer && (STATE.lotteryQueue || []).length === 0),
+    excelAdminPage.locator('#btnResetLotteryCodes').click()
+  ]);
+
   assert.deepEqual(pageErrors, []);
-  console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
+  console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Dual Live Bidding Lotteries (Whole DB + Category-Wise), optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;

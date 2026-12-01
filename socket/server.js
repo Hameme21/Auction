@@ -1425,6 +1425,30 @@ function getFootballSlotReserve(team, activeCategory, activePlayerName, activePo
     return reserve;
 }
 
+function getFootballCategoryAutoReserveTarget(league, categoryId, activePlayerName = null, activePositions = null) {
+    if (!league || getLeagueSport(league) !== 'football' || !categoryId) return null;
+    const cat = (league.categories || []).find(c => c.id === categoryId);
+    const basePrice = Math.max(0, Number(cat?.base) || 0);
+    const categoryPlayers = (league.playersSnapshot && Array.isArray(league.playersSnapshot[categoryId]))
+        ? league.playersSnapshot[categoryId]
+        : [];
+    const soldInCat = new Set();
+    (league.teams || []).forEach(t => {
+        getTeamCategoryPurchases(t, categoryId).forEach(n => soldInCat.add(n));
+    });
+    const unacquiredCount = categoryPlayers.filter(p => p && p.name && !soldInCat.has(p.name)).length;
+    if (unacquiredCount !== 1) return null;
+
+    const unfulfilledTeams = (league.teams || []).filter(t => getTeamCategoryPurchases(t, categoryId).length === 0);
+    if (unfulfilledTeams.length !== 1) return null;
+
+    const candidate = unfulfilledTeams[0];
+    if (!canTeamAddFootballPlayer(candidate, activePositions, league).ok) return null;
+    const neededReserve = getFootballSlotReserve(candidate, categoryId, activePlayerName, activePositions, league);
+    if ((Number(candidate.purse) || 0) - basePrice < neededReserve) return null;
+    return candidate;
+}
+
 function getSaleReserve(team, activeCategory, league, activePlayerName = null, activePositions = null) {
     const sport = getLeagueSport(league);
     if (sport === 'cricket') {
@@ -2410,6 +2434,11 @@ io.on('connection', (socket) => {
                     socket.emit('admin:toast', { msg: `❌ ${posCheck.msg}` });
                     return;
                 }
+                const reservedTeam = getFootballCategoryAutoReserveTarget(league, data.category, data.name, activeFootballPos);
+                if (reservedTeam && reservedTeam.id !== team.id) {
+                    socket.emit('admin:toast', { msg: `❌ Reserved for ${reservedTeam.name} (remaining team without a player in ${category.name})` });
+                    return;
+                }
             }
             const reserve = getSaleReserve(team, data.category, league, data.name, activeFootballPos);
             if ((Number(team.purse) - validPrice) < reserve) {
@@ -2470,23 +2499,27 @@ io.on('connection', (socket) => {
             }
         }
         
-        // AUTO-SELL CHECK (Cricket 1-per-category rule):
-        // If a team who has NOT bought anything from this category bids for this player,
-        // AND this player is the last remaining player in this category (or unfulfilled teams <= 1):
-        if (getLeagueSport(league) === 'cricket' && data.teamId && team && getTeamCategoryPurchases(team, data.category).length === 0) {
+        // AUTO-SELL CHECK:
+        // - Cricket (1-per-category): last player in category OR last team without a player in category.
+        // - Football (category parity): when 1 player and 1 eligible unfulfilled team remain in that category.
+        const currentSport = getLeagueSport(league);
+        if ((currentSport === 'cricket' || currentSport === 'football') && data.teamId && team && getTeamCategoryPurchases(team, data.category).length === 0) {
             const categoryId = data.category;
             const categoryPlayers = (league.playersSnapshot?.[categoryId] || []);
             const soldInCat = new Set();
             (league.teams || []).forEach(t => {
                 getTeamCategoryPurchases(t, categoryId).forEach(n => soldInCat.add(n));
             });
-            const unacquiredCount = categoryPlayers.filter(p => !soldInCat.has(p.name)).length;
+            const unacquiredCount = categoryPlayers.filter(p => p && p.name && !soldInCat.has(p.name)).length;
             const unfulfilledTeamsForCat = (league.teams || []).filter(t => getTeamCategoryPurchases(t, categoryId).length === 0);
 
             const isLastPlayerInCategory = unacquiredCount <= 1;
             const isSingleUnfulfilledTeam = unfulfilledTeamsForCat.length <= 1;
+            const shouldAutoSell = currentSport === 'cricket'
+                ? (isLastPlayerInCategory || isSingleUnfulfilledTeam)
+                : (isLastPlayerInCategory && unfulfilledTeamsForCat.length === 1);
 
-            if (isLastPlayerInCategory || isSingleUnfulfilledTeam) {
+            if (shouldAutoSell) {
                 const soldSuccess = executeSale({
                     category: data.category,
                     name: data.name,

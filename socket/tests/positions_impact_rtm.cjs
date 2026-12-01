@@ -1154,6 +1154,86 @@ async function stop() {
   const reserveErr = await p;
   assert.match(reserveErr.msg, /Must reserve ৳400/i);
 
+  // Case 16: Football 4-team / 4-player category parity -> after 3 teams buy 3 players, 4th player locks the 3 teams & auto-sells when 4th team bids
+  p = event(capAdmin, 'state:updated');
+  capAdmin.emit('admin:updateConfig', {
+    teams: [
+      { id: 'RED', name: 'Red', password: 'p1', purse: 1000, positionLimits: { 'Goal Keeper': 1, Defense: 2, Midfield: 4, Forward: 2 } },
+      { id: 'GRC', name: 'GRC', password: 'p2', purse: 1000, positionLimits: { 'Goal Keeper': 1, Defense: 2, Midfield: 4, Forward: 2 } },
+      { id: 'PUR', name: 'Purple', password: 'p3', purse: 1000, positionLimits: { 'Goal Keeper': 1, Defense: 2, Midfield: 4, Forward: 2 } },
+      { id: 'BLU', name: 'Blue', password: 'p4', purse: 1000, positionLimits: { 'Goal Keeper': 1, Defense: 2, Midfield: 4, Forward: 2 } }
+    ],
+    categories: [
+      { id: 'MID_4', name: 'Midfielder_White', base: 50, increment: 10 }
+    ]
+  });
+  await p;
+  p = event(capAdmin, 'state:updated');
+  capAdmin.emit('players:save', {
+    category: 'MID_4',
+    players: [
+      { name: 'Mid 1', positions: ['Midfield'] },
+      { name: 'Mid 2', positions: ['Midfield'] },
+      { name: 'Mid 3', positions: ['Midfield'] },
+      { name: 'Mid 4', positions: ['Midfield'] }
+    ]
+  });
+  await p;
+
+  const redSock = await connect();
+  await new Promise(resolve => { redSock.once('auction:enter', resolve); redSock.emit('team:login', { hostId: capRoomId, role: 'team', teamId: 'RED', password: 'p1' }); });
+  const bluSock = await connect();
+  await new Promise(resolve => { bluSock.once('auction:enter', resolve); bluSock.emit('team:login', { hostId: capRoomId, role: 'team', teamId: 'BLU', password: 'p4' }); });
+
+  const redPage = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
+  redPage.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await redPage.goto(url);
+  await redPage.getByRole('heading', { name: 'Football Reserve 9 Cup' }).click();
+  await redPage.locator('[data-login-role="team"]').click();
+  await redPage.locator('#participantConnectBtn').click();
+  await redPage.locator('#loginTeamId').selectOption('RED');
+  await redPage.locator('#loginPass').fill('p1');
+  await redPage.getByRole('button', { name: 'Enter auction room' }).click();
+  await redPage.waitForSelector('#appContainer:not(.hidden)');
+  await redPage.evaluate(() => showSection('sectionLiveAuction'));
+
+  // Sell 3 players to Red, GRC, Purple (leaving Mid 4 and Blue unfulfilled in MID_4)
+  for (const [plName, tid] of [['Mid 1', 'RED'], ['Mid 2', 'GRC'], ['Mid 3', 'PUR']]) {
+    capAdmin.emit('admin:select_player', { category: 'MID_4', name: plName, base: 50, currentPrice: 50 });
+    await event(capAdmin, 'popup:open');
+    p = event(capAdmin, 'player:sold');
+    capAdmin.emit('player:sold', { category: 'MID_4', name: plName, price: 50, teamId: tid });
+    await p;
+  }
+
+  // Put 4th player Mid 4 on stage -> Red must be grayed out / CAN'T BID even though Midfield quota is 1/4!
+  p = event(capAdmin, 'popup:open');
+  capAdmin.emit('admin:select_player', { category: 'MID_4', name: 'Mid 4', base: 50, currentPrice: 50 });
+  await p;
+  capAdmin.emit('admin:start_bidding');
+  await redPage.waitForFunction(() => {
+    const btn = document.getElementById('btnTeamBid');
+    const redTile = document.querySelector('#auctionScoreboard .score-tile[data-team-id="RED"]');
+    const bluTile = document.querySelector('#auctionScoreboard .score-tile[data-team-id="BLU"]');
+    return btn?.disabled === true && btn?.textContent === "CAN'T BID" && redTile?.style.filter.includes('grayscale') && bluTile?.style.filter === 'none';
+  });
+
+  // Red bid attempt blocked on server; Blue bid immediately triggers ⚡ AUTO-SOLD!
+  p = event(redSock, 'admin:toast');
+  redSock.emit('player:bid', { category: 'MID_4', name: 'Mid 4', price: 50, teamId: 'RED' });
+  const reservedErr = await p;
+  assert.match(reservedErr.msg, /Reserved for Blue/i);
+
+  const autoSoldP = event(capAdmin, 'player:sold');
+  const autoToastP = event(bluSock, 'admin:toast');
+  bluSock.emit('player:bid', { category: 'MID_4', name: 'Mid 4', price: 50, teamId: 'BLU' });
+  const autoSoldEv = await autoSoldP;
+  const autoToastEv = await autoToastP;
+  assert.equal(autoSoldEv.payload.name, 'Mid 4');
+  assert.equal(autoSoldEv.payload.teamId, 'BLU');
+  assert.equal(autoSoldEv.payload.price, 50);
+  assert.match(autoToastEv.msg, /AUTO-SOLD: Mid 4 to Blue/i);
+
   assert.deepEqual(pageErrors, []);
   console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Editable Category Base/Step, Remove Captain & Player Photos, Dual Live Bidding Lotteries (Whole DB + Category-Wise), Jersey Numbers in Player DB & Figure SVG, Flying Player-to-Team Transfer Animation, optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
 })().catch(e => {

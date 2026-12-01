@@ -2994,6 +2994,29 @@ function getNextCategoryReserve(team, activeCategoryId, activePlayerObj = active
   return 0;
 }
 
+function getFootballCategoryAutoReserveTarget(categoryId, activePlayerObj = activePlayer) {
+  if (getCurrentSport() !== 'football' || !categoryId || !STATE) return null;
+  const cat = (STATE.categories || []).find(c => c.id === categoryId);
+  const basePrice = Math.max(0, Number(cat?.base) || 0);
+  const categoryPlayers = (STATE.playersSnapshot && Array.isArray(STATE.playersSnapshot[categoryId])) ? STATE.playersSnapshot[categoryId] : [];
+  const soldInCat = new Set();
+  (STATE.teams || []).forEach(t => {
+    getTeamCategoryPurchases(t, categoryId).forEach(n => soldInCat.add(n));
+  });
+  const unacquiredCount = categoryPlayers.filter(p => p && p.name && !soldInCat.has(p.name)).length;
+  if (unacquiredCount !== 1) return null;
+
+  const unfulfilledTeams = (STATE.teams || []).filter(t => getTeamCategoryPurchases(t, categoryId).length === 0);
+  if (unfulfilledTeams.length !== 1) return null;
+
+  const candidate = unfulfilledTeams[0];
+  const activePositions = activePlayerObj ? (activePlayerObj.positions || activePlayerObj.position) : [];
+  if (!canTeamAddFootballPlayer(candidate, activePositions).ok) return null;
+  const neededReserve = getFootballSlotReserve(candidate, categoryId, activePlayerObj);
+  if ((Number(candidate.purse) || 0) - basePrice < neededReserve) return null;
+  return candidate;
+}
+
 function canTeamBidActivePlayer(team, bidPrice) {
   if (!team || !activePlayer) return { ok: false, reserve: 0, purse: 0, reason: '' };
   const sport = getCurrentSport();
@@ -3007,6 +3030,8 @@ function canTeamBidActivePlayer(team, bidPrice) {
   if (sport === 'football') {
     const posCheck = canTeamAddFootballPlayer(team, activePlayer.positions || activePlayer.position);
     if (!posCheck.ok) return { ok: false, reserve: 0, purse, reason: 'position' };
+    const reservedTarget = getFootballCategoryAutoReserveTarget(activePlayer.category, activePlayer);
+    if (reservedTarget && reservedTarget.id !== team.id) return { ok: false, reserve, purse, reason: 'category' };
     const ok = purse >= bidPrice && (purse - bidPrice) >= reserve;
     return { ok, reserve, purse, reason: ok ? '' : 'purse' };
   }

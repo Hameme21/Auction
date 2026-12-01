@@ -613,6 +613,9 @@ function sanitizeImageUrl(url) {
 const app = express();
 app.disable('x-powered-by');
 const server = http.createServer(app);
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+server.requestTimeout = 0;
 
 // Flexible CORS and baseline protective HTTP headers
 app.use((req, res, next) => {
@@ -646,6 +649,11 @@ app.get('/hammer.wav',(req,res)=>res.sendFile(path.join(__dirname,'..','hammer.w
 app.get('/hammer.png',(req,res)=>res.sendFile(path.join(__dirname,'..','hammer.png')));
 
 const io = new Server(server, {
+    pingInterval: 15000,
+    pingTimeout: 60000,
+    connectTimeout: 45000,
+    maxHttpBufferSize: 10 * 1024 * 1024,
+    allowEIO3: true,
     cors: {
         origin: (origin, callback) => {
             // Allow all origins (reflection) so deployed frontend can connect from anywhere
@@ -3770,6 +3778,13 @@ io.on('connection', (socket) => {
         io.to(`host:${hostId.toLowerCase()}`).emit('admin:toast', { msg: clearPicks ? '↺ Badminton draft & picks reset' : '↺ Badminton lottery order reset' });
         await immediateSaveToFirebase();
     });
+});
+
+process.on('unhandledRejection', (reason) => {
+    console.error('[Server] Unhandled promise rejection:', reason);
+});
+process.on('uncaughtException', (err) => {
+    console.error('[Server] Uncaught exception:', err);
 });
 
 loadFromFirebase().then(() => { server.listen(PORT, () => console.log(`Running on ${PORT}`)); });

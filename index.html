@@ -2114,7 +2114,18 @@ function createOfflineSocket() {
     }
   };
 }
-const socket = window.io ? io(BACKEND_URL, { transports: ["websocket"] }) : createOfflineSocket();
+const socket = window.io ? io(BACKEND_URL, {
+  transports: ["websocket", "polling"],
+  upgrade: true,
+  rememberUpgrade: true,
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 800,
+  reconnectionDelayMax: 5000,
+  timeout: 25000
+}) : createOfflineSocket();
+let lastDisconnectReason = '';
+let manualSocketDisconnect = false;
 function updateFrontendConnection(state, message) {
   document.getElementById('frontendConnection').dataset.state = state;
   document.getElementById('frontendConnectionText').textContent = message;
@@ -2122,15 +2133,45 @@ function updateFrontendConnection(state, message) {
 }
 window.reconnectAuctionServer = () => {
   if (!socket.connect) { location.reload(); return; }
+  manualSocketDisconnect = false;
+  lastDisconnectReason = '';
   updateFrontendConnection('connecting', 'Connecting to auction server...'); socket.connect();
 };
 socket.on('connect', () => {
+  manualSocketDisconnect = false;
+  lastDisconnectReason = '';
   updateFrontendConnection('connected', 'Auction server connected');
   if (document.getElementById('portalMsg').textContent.startsWith('Cannot reach the room server')) document.getElementById('portalMsg').textContent = '';
 });
-socket.on('disconnect', () => { restoringSession = false; updateFrontendConnection('disconnected', 'Server disconnected. Live bidding unavailable.'); });
+socket.on('disconnect', (reason) => {
+  lastDisconnectReason = reason || '';
+  if (reason === 'io client disconnect') manualSocketDisconnect = true;
+  restoringSession = false;
+  updateFrontendConnection('disconnected', 'Server disconnected. Live bidding unavailable.');
+  if (reason === 'io server disconnect' && !manualSocketDisconnect) {
+    setTimeout(() => {
+      if (!socket.connected && !manualSocketDisconnect && socket.connect) socket.connect();
+    }, 1000);
+  }
+});
 socket.on('connect_error', () => updateFrontendConnection('error', 'Connection failed. Retrying...'));
 socket.io?.on('reconnect_attempt', () => updateFrontendConnection('reconnecting', 'Reconnecting to auction server...'));
+if (typeof window !== 'undefined' && window.io) {
+  const pingBackendHealth = () => {
+    if (document.hidden || manualSocketDisconnect) return;
+    fetch(`${BACKEND_URL}/api/health`, { cache: 'no-store' }).catch(() => {});
+  };
+  setInterval(pingBackendHealth, 4 * 60 * 1000);
+  const ensureConnectedOnResume = () => {
+    if (document.hidden || manualSocketDisconnect) return;
+    if (!socket.connected && lastDisconnectReason !== 'io client disconnect' && socket.connect) {
+      updateFrontendConnection('reconnecting', 'Reconnecting to auction server...');
+      socket.connect();
+    }
+  };
+  document.addEventListener('visibilitychange', ensureConnectedOnResume);
+  window.addEventListener('online', ensureConnectedOnResume);
+}
 if (socket.connected) updateFrontendConnection('connected', 'Auction server connected');
 else if (!window.io) updateFrontendConnection('error', 'Socket client unavailable');
 if (!window.io) {

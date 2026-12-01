@@ -72,6 +72,11 @@ function sanitizeCategoryTeamAddLimit(raw) {
     return (Number.isFinite(n) && n > 0) ? Math.min(n, 500) : 0;
 }
 
+function sanitizeJerseyNumber(raw) {
+    if (raw === null || raw === undefined) return '';
+    return String(raw).trim().replace(/^#+/, '').replace(/[^0-9A-Za-z]/g, '').slice(0, 4);
+}
+
 function decodeXmlEntities(str) {
     return String(str || '')
         .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
@@ -408,6 +413,7 @@ function interpretImportedSheets({ sheets, league, targetCategory = '', allowCre
     const headerIsCat = (h) => ['category', 'cat', 'tier', 'set', 'group', 'pool', 'division'].includes(h);
     const headerIsPos = (h) => ['position', 'positions', 'role', 'roles', 'playstyle'].includes(h);
     const headerIsPrice = (h) => ['price', 'base', 'baseprice', 'cost', 'amount'].includes(h);
+    const headerIsJersey = (h) => ['jersey', 'jerseyno', 'jerseynumber', 'number', 'no', 'kit', 'kitnumber', 'shirt', 'shirtno'].includes(h);
 
     for (const sheet of (sheets || [])) {
         const rows = (sheet.rows || []).filter(r => Array.isArray(r) && r.some(c => String(c || '').trim() !== ''));
@@ -418,7 +424,8 @@ function interpretImportedSheets({ sheets, league, targetCategory = '', allowCre
         const catIdx = firstRow.findIndex(headerIsCat);
         const posIdx = firstRow.findIndex(headerIsPos);
         const priceIdx = firstRow.findIndex(headerIsPrice);
-        const hasHeader = nameIdx !== -1 || catIdx !== -1 || posIdx !== -1 || priceIdx !== -1;
+        const jerseyIdx = firstRow.findIndex(headerIsJersey);
+        const hasHeader = nameIdx !== -1 || catIdx !== -1 || posIdx !== -1 || priceIdx !== -1 || jerseyIdx !== -1;
 
         if (targetCategory) {
             const startIdx = hasHeader ? 1 : 0;
@@ -429,7 +436,8 @@ function interpretImportedSheets({ sheets, league, targetCategory = '', allowCre
                 if (!rawName) continue;
                 const rawPos = posIdx !== -1 ? row[posIdx] : '';
                 const rawPrice = priceIdx !== -1 ? Number(row[priceIdx]) : NaN;
-                entries.push({ categoryId: targetCategory, name: rawName, rawPositions: rawPos, price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : null });
+                const rawJersey = jerseyIdx !== -1 ? row[jerseyIdx] : '';
+                entries.push({ categoryId: targetCategory, name: rawName, rawPositions: rawPos, jerseyNumber: sanitizeJerseyNumber(rawJersey), price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : null });
             }
             continue;
         }
@@ -450,7 +458,8 @@ function interpretImportedSheets({ sheets, league, targetCategory = '', allowCre
                 }
                 const rawPos = posIdx !== -1 ? row[posIdx] : '';
                 const rawPrice = priceIdx !== -1 ? Number(row[priceIdx]) : NaN;
-                entries.push({ categoryId: resolvedCat.id, name: rawName, rawPositions: rawPos, price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : null });
+                const rawJersey = jerseyIdx !== -1 ? row[jerseyIdx] : '';
+                entries.push({ categoryId: resolvedCat.id, name: rawName, rawPositions: rawPos, jerseyNumber: sanitizeJerseyNumber(rawJersey), price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : null });
             }
             continue;
         }
@@ -469,7 +478,7 @@ function interpretImportedSheets({ sheets, league, targetCategory = '', allowCre
                 const row = rows[r];
                 colCats.forEach((catId, colIdx) => {
                     const rawName = String(row[colIdx] || '').trim().slice(0, 100);
-                    if (rawName) entries.push({ categoryId: catId, name: rawName, rawPositions: '', price: null });
+                    if (rawName) entries.push({ categoryId: catId, name: rawName, rawPositions: '', jerseyNumber: '', price: null });
                 });
             }
             continue;
@@ -495,7 +504,8 @@ function interpretImportedSheets({ sheets, league, targetCategory = '', allowCre
             if (!rawName) continue;
             const rawPos = posIdx !== -1 ? row[posIdx] : '';
             const rawPrice = priceIdx !== -1 ? Number(row[priceIdx]) : NaN;
-            entries.push({ categoryId: sheetCat.id, name: rawName, rawPositions: rawPos, price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : null });
+            const rawJersey = jerseyIdx !== -1 ? row[jerseyIdx] : '';
+            entries.push({ categoryId: sheetCat.id, name: rawName, rawPositions: rawPos, jerseyNumber: sanitizeJerseyNumber(rawJersey), price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : null });
         }
     }
 
@@ -1206,6 +1216,7 @@ function buildShufflePool(targetLeague, onlyCategory = null) {
                     name: p.name,
                     base: cat.base,
                     image: p.image,
+                    jerseyNumber: sanitizeJerseyNumber(p.jerseyNumber),
                     positions: normalizePlayerPositions(p.positions || p.position),
                     code: makePlayerCode(cat.id, p.name, usedCodes),
                     isUnsold: !!(league.unsoldPlayers && league.unsoldPlayers[key])
@@ -1772,6 +1783,7 @@ io.on('connection', (socket) => {
                             name: p.name,
                             base: cat.base,
                             image: p.image,
+                            jerseyNumber: sanitizeJerseyNumber(p.jerseyNumber),
                             positions: normalizePlayerPositions(p.positions || p.position),
                             code: makePlayerCode(cat.id, p.name, usedCodes),
                             isUnsold: true
@@ -2184,6 +2196,7 @@ io.on('connection', (socket) => {
         const selectedPlayer={
             ...playerData,
             image: player.image || playerData.image || '',
+            jerseyNumber: sanitizeJerseyNumber(player.jerseyNumber ?? playerData.jerseyNumber),
             positions: normalizePlayerPositions(player.positions || player.position),
             base:category.base,
             currentPrice:league.activeBids[`${category.id}:${player.name}`]||category.base,
@@ -2661,6 +2674,7 @@ io.on('connection', (socket) => {
                     name: item.name,
                     price: item.price !== null ? item.price : (Number(catObj.base) || 0),
                     image: null,
+                    jerseyNumber: sanitizeJerseyNumber(item.jerseyNumber),
                     positions: cleanPositions,
                     ...(isTeam ? { submittedBy: teamId } : {})
                 });
@@ -2704,6 +2718,7 @@ io.on('connection', (socket) => {
                 name: cleanName,
                 price: Number.isFinite(parsedPrice) && parsedPrice >= 0 ? parsedPrice : (Number(catObj.base) || 0),
                 image: sanitizeImageUrl(p.image) || null,
+                jerseyNumber: sanitizeJerseyNumber(p.jerseyNumber ?? p.jersey ?? p.number),
                 positions: cleanPositions,
                 ...(p.submittedBy ? { submittedBy: String(p.submittedBy).slice(0, 40) } : {})
             });
@@ -2714,7 +2729,7 @@ io.on('connection', (socket) => {
         targetLeague.lotteryQueue = (targetLeague.lotteryQueue || []).map(qp => {
             if (qp.category !== category) return qp;
             const updated = sanitizedPlayers.find(p => p.name === qp.name);
-            return updated ? { ...qp, image: updated.image, name: updated.name, positions: updated.positions, base: qp.base } : qp;
+            return updated ? { ...qp, image: updated.image, name: updated.name, jerseyNumber: updated.jerseyNumber, positions: updated.positions, base: qp.base } : qp;
         });
 
         if (targetLeague.currentActivePlayer && targetLeague.currentActivePlayer.category === category) {
@@ -2724,9 +2739,10 @@ io.on('connection', (socket) => {
                     ...targetLeague.currentActivePlayer,
                     ...updatedActive,
                     image: updatedActive.image || targetLeague.currentActivePlayer.image,
+                    jerseyNumber: updatedActive.jerseyNumber,
                     positions: updatedActive.positions
                 };
-                io.to(`host:${hostId.toLowerCase()}`).emit('popup:update_image', { imageUrl: targetLeague.currentActivePlayer.image, positions: targetLeague.currentActivePlayer.positions });
+                io.to(`host:${hostId.toLowerCase()}`).emit('popup:update_image', { imageUrl: targetLeague.currentActivePlayer.image, jerseyNumber: updatedActive.jerseyNumber, positions: targetLeague.currentActivePlayer.positions });
             }
         }
 

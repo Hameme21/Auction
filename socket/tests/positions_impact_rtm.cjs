@@ -855,8 +855,59 @@ async function stop() {
     excelAdminPage.locator('#btnResetLotteryCodes').click()
   ]);
 
+  // Case 10: Jersey Number in Player DB + shown inside Player Figure SVG + Live Popup + Excel import
+  await excelAdminPage.evaluate(() => showSection('sectionPlayerDatabase'));
+  await excelAdminPage.evaluate(() => openPlayerEdit('PLATINUM'));
+  await excelAdminPage.waitForSelector('#playerEditJersey');
+  await excelAdminPage.locator('#playerEditName').fill('Captain Ten');
+  await excelAdminPage.locator('#playerEditJersey').fill('#10');
+  await excelAdminPage.locator('#playerEditPositionInput').fill('All-Rounder');
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => (STATE.playersSnapshot?.PLATINUM || []).some(x => x.name === 'Captain Ten' && x.jerseyNumber === '10')),
+    excelAdminPage.locator('#playerEditOverlay button.green').click()
+  ]);
+
+  const jerseyTile = excelAdminPage.locator('#playersList-PLATINUM .player-tile[data-name="Captain Ten"]');
+  const jerseyTileImgSrc = await jerseyTile.locator('img').getAttribute('src');
+  assert.match(jerseyTileImgSrc, /^data:image\/svg\+xml/);
+  assert.equal(decodeURIComponent(jerseyTileImgSrc).includes('>10</text>'), true);
+  assert.equal((await jerseyTile.textContent()).includes('#10'), true);
+
+  // Also test Excel .xlsx with Jersey column ('07')
+  const xlsxJerseyPath = path.join(os.tmpdir(), `jersey-xlsx-${process.pid}.xlsx`);
+  fs.writeFileSync(xlsxJerseyPath, buildTestXlsxBuffer([
+    {
+      name: 'PLATINUM',
+      rows: [
+        ['Name', 'Jersey', 'Positions'],
+        ['Keeper Seven', '07', 'Wicket Keeper']
+      ]
+    }
+  ]));
+  await excelAdminPage.locator('#excelPlayersFileInput').setInputFiles(xlsxJerseyPath);
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => (STATE.playersSnapshot?.PLATINUM || []).some(x => x.name === 'Keeper Seven' && x.jerseyNumber === '07')),
+    excelAdminPage.locator('#btnImportExcel').click()
+  ]);
+  fs.unlinkSync(xlsxJerseyPath);
+
+  const keeperTileImgSrc = await excelAdminPage.locator('#playersList-PLATINUM .player-tile[data-name="Keeper Seven"] img').getAttribute('src');
+  assert.equal(decodeURIComponent(keeperTileImgSrc).includes('>07</text>'), true);
+
+  // Open Captain Ten in Live Auction -> verify figure SVG shows 10 and #popupJerseyBadge shows #10
+  await excelAdminPage.evaluate(() => {
+    showSection('sectionLiveAuction');
+    startAuctionFromQueue('PLATINUM', 'Captain Ten', 50, null);
+  });
+  await excelAdminPage.waitForFunction(() => activePlayer && activePlayer.name === 'Captain Ten' && !document.getElementById('livePlayerBody').classList.contains('is-preparing-player'));
+  const livePopupImgSrc = await excelAdminPage.locator('#popupImg').getAttribute('src');
+  assert.match(livePopupImgSrc, /^data:image\/svg\+xml/);
+  assert.equal(decodeURIComponent(livePopupImgSrc).includes('>10</text>'), true);
+  assert.equal(await excelAdminPage.locator('#popupJerseyBadge').isVisible(), true);
+  assert.equal(await excelAdminPage.locator('#popupJerseyBadge').textContent(), '#10');
+
   assert.deepEqual(pageErrors, []);
-  console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Dual Live Bidding Lotteries (Whole DB + Category-Wise), optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
+  console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Dual Live Bidding Lotteries (Whole DB + Category-Wise), Jersey Numbers in Player DB & Figure SVG, optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;

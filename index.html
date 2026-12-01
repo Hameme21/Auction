@@ -1759,8 +1759,9 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
               <div class="live-photo-frame">
                 <img id="popupImg" src="" style="width: 100%; height: 100%; object-fit: cover;">
 
-                <div class="live-category-badge">
+                <div class="live-category-badge" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                   <span id="popupCat" class="chip chip-cyan" style="box-shadow: 0 4px 12px rgba(0,0,0,0.5); font-size: 21px; padding: 8px 14px; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; letter-spacing: 0.8px;">CATEGORY</span>
+                  <span id="popupJerseyBadge" class="chip hidden" style="box-shadow: 0 4px 12px rgba(0,0,0,0.5); font-size: 19px; padding: 7px 12px; font-weight: 900; border-radius: 8px; background: rgba(255,194,10,0.2); border: 1px solid rgba(255,194,10,0.6); color: #ffc20a; font-family: var(--font-mono); letter-spacing: 0.04em;">#0</span>
                 </div>
 
                 <div class="live-photo-name" style="z-index: 10;">
@@ -1907,9 +1908,15 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
           <span id="playerEditImgText" style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.08em;text-align:center;padding:8px">Upload Photo</span>
         </div>
       </div>
-      <div style="text-align:left;margin-bottom:16px">
-        <label for="playerEditName">Player Name</label>
-        <input type="text" id="playerEditName" placeholder="Enter player name…" style="margin-bottom:0">
+      <div style="display:flex;gap:12px;align-items:flex-end;text-align:left;margin-bottom:16px">
+        <div style="flex:1;min-width:0">
+          <label for="playerEditName">Player Name</label>
+          <input type="text" id="playerEditName" placeholder="Enter player name…" style="margin-bottom:0">
+        </div>
+        <div style="width:116px;flex-shrink:0">
+          <label for="playerEditJersey">Jersey # (Opt.)</label>
+          <input type="text" id="playerEditJersey" maxlength="4" placeholder="e.g. 10" style="margin-bottom:0;font-family:var(--font-mono);font-weight:700;text-align:center">
+        </div>
       </div>
       <div id="writtenPositionPicker" style="text-align:left;margin-bottom:16px">
         <label id="writtenPositionLabel" for="playerEditPositionInput">Positions (Optional — add multiple)</label>
@@ -2245,24 +2252,43 @@ function sanitizeImageUrl(url) {
   return '';
 }
 
-const DEFAULT_PLAYER_FIGURE = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">` +
-  `<defs>` +
-  `<radialGradient id="bg" cx="50%" cy="38%" r="68%">` +
-  `<stop offset="0%" stop-color="#132c4c"/>` +
-  `<stop offset="100%" stop-color="#06111f"/>` +
-  `</radialGradient>` +
-  `<linearGradient id="fig" x1="0%" y1="0%" x2="0%" y2="100%">` +
-  `<stop offset="0%" stop-color="#5d84b0"/>` +
-  `<stop offset="100%" stop-color="#2a4566"/>` +
-  `</linearGradient>` +
-  `</defs>` +
-  `<rect width="400" height="300" fill="url(#bg)"/>` +
-  `<circle cx="200" cy="148" r="96" fill="none" stroke="rgba(71,233,255,0.16)" stroke-width="1.5"/>` +
-  `<circle cx="200" cy="108" r="34" fill="url(#fig)" stroke="rgba(148,197,255,0.38)" stroke-width="2"/>` +
-  `<path d="M134 226c0-36.5 29.5-62 66-62s66 25.5 66 62v10H134v-10z" fill="url(#fig)" stroke="rgba(148,197,255,0.38)" stroke-width="2"/>` +
-  `</svg>`
-);
+function sanitizeJerseyNumber(raw) {
+  if (raw === null || raw === undefined) return '';
+  return String(raw).trim().replace(/^#+/, '').replace(/[^0-9A-Za-z]/g, '').slice(0, 4);
+}
+
+function getPlayerFigureSVG(jerseyNumber = '') {
+  const num = sanitizeJerseyNumber(jerseyNumber);
+  const fontSize = num.length >= 4 ? 22 : (num.length === 3 ? 27 : 34);
+  const collarHtml = num
+    ? `<path d="M180 164 L200 179 L220 164" fill="none" stroke="rgba(148,197,255,0.55)" stroke-width="2.5" stroke-linejoin="round"/>`
+    : '';
+  const jerseyTextHtml = num
+    ? `<text x="200" y="216" text-anchor="middle" font-family="Arial Black, Impact, sans-serif" font-weight="900" font-size="${fontSize}" letter-spacing="1.5" fill="#eaf8ff" stroke="#06111f" stroke-width="2.5" paint-order="stroke">${num}</text>`
+    : '';
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">` +
+    `<defs>` +
+    `<radialGradient id="bg" cx="50%" cy="38%" r="68%">` +
+    `<stop offset="0%" stop-color="#132c4c"/>` +
+    `<stop offset="100%" stop-color="#06111f"/>` +
+    `</radialGradient>` +
+    `<linearGradient id="fig" x1="0%" y1="0%" x2="0%" y2="100%">` +
+    `<stop offset="0%" stop-color="#5d84b0"/>` +
+    `<stop offset="100%" stop-color="#2a4566"/>` +
+    `</linearGradient>` +
+    `</defs>` +
+    `<rect width="400" height="300" fill="url(#bg)"/>` +
+    `<circle cx="200" cy="148" r="96" fill="none" stroke="rgba(71,233,255,0.16)" stroke-width="1.5"/>` +
+    `<circle cx="200" cy="108" r="34" fill="url(#fig)" stroke="rgba(148,197,255,0.38)" stroke-width="2"/>` +
+    `<path d="M134 226c0-36.5 29.5-62 66-62s66 25.5 66 62v10H134v-10z" fill="url(#fig)" stroke="rgba(148,197,255,0.38)" stroke-width="2"/>` +
+    collarHtml +
+    jerseyTextHtml +
+    `</svg>`
+  );
+}
+
+const DEFAULT_PLAYER_FIGURE = getPlayerFigureSVG('');
 
 function normalizePlayerPositions(raw) {
   const items = Array.isArray(raw) ? raw : (typeof raw === 'string' ? [raw] : []);
@@ -3081,9 +3107,20 @@ socket.on('state:updated', s => {
   if (shouldClearActivePlayer) closeLocalLivePlayerView();
   else if (activePlayer) {
     const updatedFromSnap = (STATE.playersSnapshot?.[activePlayer.category] || []).find(p => p.name === activePlayer.name);
-    if (updatedFromSnap) activePlayer.positions = normalizePlayerPositions(updatedFromSnap.positions || updatedFromSnap.position);
-    else if (s?.currentActivePlayer?.positions) activePlayer.positions = normalizePlayerPositions(s.currentActivePlayer.positions);
+    if (updatedFromSnap) {
+      activePlayer.positions = normalizePlayerPositions(updatedFromSnap.positions || updatedFromSnap.position);
+      activePlayer.jerseyNumber = sanitizeJerseyNumber(updatedFromSnap.jerseyNumber);
+      if (updatedFromSnap.image !== undefined) activePlayer.image = updatedFromSnap.image;
+    } else if (s?.currentActivePlayer) {
+      if (s.currentActivePlayer.positions) activePlayer.positions = normalizePlayerPositions(s.currentActivePlayer.positions);
+      if (s.currentActivePlayer.jerseyNumber !== undefined) activePlayer.jerseyNumber = sanitizeJerseyNumber(s.currentActivePlayer.jerseyNumber);
+    }
     renderPopupPositions(activePlayer);
+    renderPopupJersey(activePlayer.jerseyNumber);
+    const popupImgEl = document.getElementById('popupImg');
+    if (popupImgEl && !sanitizeImageUrl(activePlayer.image)) {
+      popupImgEl.src = getPlayerFigureSVG(activePlayer.jerseyNumber);
+    }
   }
   renderAll();
 });
@@ -3149,6 +3186,19 @@ socket.on('timer:sync', data => {
   }
   if (auctionTimeRemaining <= 0) handleTimerExpiry();
 });
+
+function renderPopupJersey(jerseyRaw) {
+  const badge = document.getElementById('popupJerseyBadge');
+  if (!badge) return;
+  const num = sanitizeJerseyNumber(jerseyRaw);
+  if (!num) {
+    badge.textContent = '';
+    badge.classList.add('hidden');
+  } else {
+    badge.textContent = `#${num}`;
+    badge.classList.remove('hidden');
+  }
+}
 
 function renderPopupPositions(player) {
   const el = document.getElementById('popupPositions');
@@ -3261,7 +3311,9 @@ socket.on('popup:open', player => {
   const playerLoader = document.getElementById('livePlayerLoader');
   const body = document.getElementById('livePlayerBody');
   const revealToken = ++liveRevealToken;
-  const imageUrl = sanitizeImageUrl(player.image) || DEFAULT_PLAYER_FIGURE;
+  const jersey = sanitizeJerseyNumber(player.jerseyNumber);
+  const figureUrl = getPlayerFigureSVG(jersey);
+  const imageUrl = sanitizeImageUrl(player.image) || figureUrl;
   let revealCodeEl = document.getElementById('liveRevealCode');
   resetLiveRevealUI(reveal, revealCodeEl);
   revealCodeEl = document.getElementById('liveRevealCode');
@@ -3273,11 +3325,12 @@ socket.on('popup:open', player => {
   body.style.animation = '';
   document.getElementById('popupName').textContent = player.name;
   document.getElementById('popupCat').textContent = player.category;
+  renderPopupJersey(jersey);
   renderPopupPositions(player);
   const popupImgEl = document.getElementById('popupImg');
   popupImgEl.onerror = () => {
     popupImgEl.onerror = null;
-    popupImgEl.src = DEFAULT_PLAYER_FIGURE;
+    popupImgEl.src = getPlayerFigureSVG(jersey);
   };
   popupImgEl.src = imageUrl;
   const imageReady = preloadImage(imageUrl);
@@ -3322,10 +3375,16 @@ socket.on('popup:close', () => {
 });
 socket.on('popup:update_image', data => {
   const safeImg = sanitizeImageUrl(data?.imageUrl);
+  if (data && data.jerseyNumber !== undefined && activePlayer) {
+    activePlayer.jerseyNumber = sanitizeJerseyNumber(data.jerseyNumber);
+  }
+  const jersey = sanitizeJerseyNumber(data?.jerseyNumber ?? activePlayer?.jerseyNumber);
+  renderPopupJersey(jersey);
   const popupImgEl = document.getElementById('popupImg');
   if (popupImgEl) {
-    popupImgEl.onerror = () => { popupImgEl.onerror = null; popupImgEl.src = DEFAULT_PLAYER_FIGURE; };
-    popupImgEl.src = safeImg || DEFAULT_PLAYER_FIGURE;
+    const figureUrl = getPlayerFigureSVG(jersey);
+    popupImgEl.onerror = () => { popupImgEl.onerror = null; popupImgEl.src = figureUrl; };
+    popupImgEl.src = safeImg || figureUrl;
   }
   if (data && Array.isArray(data.positions) && activePlayer) {
     activePlayer.positions = normalizePlayerPositions(data.positions);
@@ -4111,7 +4170,12 @@ function renderScoreboards() {
 
 function makeTileHTML(player, catId, price, isDirect, isRTM, soldToName) {
   const isSold = soldToName !== null;
-  const img = sanitizeImageUrl(player.image) || DEFAULT_PLAYER_FIGURE;
+  const jersey = sanitizeJerseyNumber(player.jerseyNumber);
+  const figureUrl = getPlayerFigureSVG(jersey);
+  const img = sanitizeImageUrl(player.image) || figureUrl;
+  const jerseyChip = jersey
+    ? `<span class="chip" style="background:rgba(255,194,10,0.18);border:1px solid rgba(255,194,10,0.45);color:#ffc20a;font-family:var(--font-mono);font-size:10px;font-weight:800;padding:2px 7px">#${escapeHTML(jersey)}</span>`
+    : '';
   const key = `${catId}:${player.name}`;
   const positions = normalizePlayerPositions(player.positions || player.position || []);
   const positionsHtml = positions.length
@@ -4138,9 +4202,9 @@ function makeTileHTML(player, catId, price, isDirect, isRTM, soldToName) {
   }
   return `<div class="player-tile" data-name="${escapeHTML(player.name)}" data-price="${price}" style="${isSold ? 'opacity:0.75' : ''}">
     <div class="player-img-h" style="position:relative;height:140px;background:#0d1117;overflow:hidden">
-      <img src="${escapeHTML(img)}" onerror="this.onerror=null;this.src=DEFAULT_PLAYER_FIGURE;" style="width:100%;height:100%;object-fit:cover;opacity:0.75;transition:transform 0.4s,opacity 0.3s" onmouseover="this.style.transform='scale(1.05)';this.style.opacity='0.9'" onmouseout="this.style.transform='';this.style.opacity='0.75'">
+      <img src="${escapeHTML(img)}" data-jersey="${escapeHTML(jersey)}" onerror="this.onerror=null;this.src=getPlayerFigureSVG(this.dataset.jersey||'');" style="width:100%;height:100%;object-fit:cover;opacity:0.88;transition:transform 0.4s,opacity 0.3s" onmouseover="this.style.transform='scale(1.05)';this.style.opacity='0.96'" onmouseout="this.style.transform='';this.style.opacity='0.88'">
       <div style="position:absolute;inset:0;background:linear-gradient(to top,#060910 0%,transparent 60%)"></div>
-      <span class="chip chip-cyan" style="position:absolute;top:8px;left:8px;z-index:5">${escapeHTML(catId)}</span>
+      <div style="position:absolute;top:8px;left:8px;z-index:5;display:flex;gap:5px;align-items:center"><span class="chip chip-cyan">${escapeHTML(catId)}</span>${jerseyChip}</div>
       ${badge}
       ${prevOwnerBadge}
       <div class="hover-overlay-anchor" style="position:absolute;inset:0;z-index:10"></div>
@@ -4248,10 +4312,10 @@ window.saveCategoryLimit = (catId, rawLimit) => {
 window.downloadSampleExcelTemplate = () => {
   const cats = (STATE.categories && STATE.categories.length) ? STATE.categories : [{ id: 'PLATINUM' }, { id: 'GOLD' }];
   const posExample = getCurrentSport() === 'football' ? 'Forward,Midfield' : getCurrentSport() === 'badminton' ? 'Singles' : 'All-Rounder';
-  const rows = [['Category', 'Name', 'Positions']];
+  const rows = [['Category', 'Name', 'Jersey', 'Positions']];
   cats.slice(0, 3).forEach((c, idx) => {
-    rows.push([c.id, `Sample Player ${idx * 2 + 1}`, posExample]);
-    rows.push([c.id, `Sample Player ${idx * 2 + 2}`, '']);
+    rows.push([c.id, `Sample Player ${idx * 2 + 1}`, String(10 + idx * 2), posExample]);
+    rows.push([c.id, `Sample Player ${idx * 2 + 2}`, String(11 + idx * 2), '']);
   });
   const a = document.createElement('a');
   a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(rows.map(r => r.map(csvEscape).join(',')).join('\n'));
@@ -4773,10 +4837,12 @@ function renderImportPlayerList() {
   }
 
   players.forEach(p => {
-    const img = sanitizeImageUrl(p.image) || DEFAULT_PLAYER_FIGURE;
+    const jersey = sanitizeJerseyNumber(p.jerseyNumber);
+    const img = sanitizeImageUrl(p.image) || getPlayerFigureSVG(jersey);
     const playerKey = getImportPlayerKey(p.catId, p.name);
     const positions = normalizePlayerPositions(p.positions || p.position || []);
     const posPills = positions.map(pos => `<span class="player-position-pill">${escapeHTML(pos)}</span>`).join('');
+    const jerseyChip = jersey ? `<span class="chip" style="font-size:8px;padding:1px 6px;background:rgba(255,194,10,0.16);border:1px solid rgba(255,194,10,0.4);color:#ffc20a">#${escapeHTML(jersey)}</span>` : '';
     
     // Check if previously owned visually
     const prevTeamId = STATE.previousOwners ? STATE.previousOwners[`${p.catId}:${p.name}`] : null;
@@ -4789,10 +4855,10 @@ function renderImportPlayerList() {
     item.style.cursor = lockedToOtherTeam ? 'not-allowed' : 'pointer';
     item.style.opacity = lockedToOtherTeam ? '0.45' : '1';
     item.innerHTML = `<input type="checkbox" class="import-checkbox" data-name="${escapeHTML(p.name)}" data-cat="${escapeHTML(p.catId)}" ${importSelectedPlayers.has(playerKey) ? 'checked' : ''} ${lockedToOtherTeam ? 'disabled' : ''} onchange="toggleImportPlayerSelection(this)">
-      <img class="pi-img" src="${escapeHTML(img)}" onerror="this.onerror=null;this.src=DEFAULT_PLAYER_FIGURE;" alt="">
+      <img class="pi-img" src="${escapeHTML(img)}" data-jersey="${escapeHTML(jersey)}" onerror="this.onerror=null;this.src=getPlayerFigureSVG(this.dataset.jersey||'');" alt="">
       <div class="pi-info">
         <div class="pi-name word-break">${escapeHTML(p.name)}</div>
-        <div class="pi-meta"><span class="chip chip-cyan" style="font-size:8px;padding:1px 6px">${escapeHTML(p.catId)}</span> ${posPills} ${badgeHtml}</div>
+        <div class="pi-meta"><span class="chip chip-cyan" style="font-size:8px;padding:1px 6px">${escapeHTML(p.catId)}</span> ${jerseyChip} ${posPills} ${badgeHtml}</div>
       </div>`;
     list.appendChild(item);
   });
@@ -5107,6 +5173,7 @@ window.openPlayerEdit = (catId, playerName = null) => {
   document.getElementById('playerEditOldName').value = playerName || '';
   document.getElementById('playerEditTitle').textContent = playerName ? 'Edit Player' : 'Add Player';
   const nameInput = document.getElementById('playerEditName');
+  const jerseyInput = document.getElementById('playerEditJersey');
   const posInput = document.getElementById('playerEditPositionInput');
   if (posInput) posInput.value = '';
   const img = document.getElementById('playerEditImg');
@@ -5114,12 +5181,14 @@ window.openPlayerEdit = (catId, playerName = null) => {
   if (playerName) {
     const player = (STATE.playersSnapshot[catId] || []).find(p => p.name === playerName);
     nameInput.value = player ? player.name : '';
+    if (jerseyInput) jerseyInput.value = sanitizeJerseyNumber(player?.jerseyNumber);
     const rawPos = player?.positions || player?.position || [];
     editingPlayerPositions = sport === 'football' ? normalizeFootballPositions(rawPos) : normalizePlayerPositions(rawPos);
     if (player?.image) { img.src = player.image; img.classList.remove('hidden'); imgTxt.classList.add('hidden'); }
     else { img.src = ''; img.classList.add('hidden'); imgTxt.classList.remove('hidden'); }
   } else {
     nameInput.value = '';
+    if (jerseyInput) jerseyInput.value = '';
     editingPlayerPositions = [];
     img.src = ''; img.classList.add('hidden'); imgTxt.classList.remove('hidden');
   }
@@ -5134,6 +5203,7 @@ window.savePlayerEdit = () => {
   const catId = document.getElementById('playerEditCat').value;
   const oldName = document.getElementById('playerEditOldName').value;
   const newName = document.getElementById('playerEditName').value.trim();
+  const jerseyNumber = sanitizeJerseyNumber(document.getElementById('playerEditJersey')?.value);
   const img = document.getElementById('playerEditImg');
   const imageUrl = !img.classList.contains('hidden') ? img.src : null;
   if (!newName) return showToast('Player name required');
@@ -5146,12 +5216,12 @@ window.savePlayerEdit = () => {
       if (newName.toLowerCase() !== oldName.toLowerCase() && players.some((p, i) => i !== idx && p.name.toLowerCase() === newName.toLowerCase())) {
         return showToast('Player already exists');
       }
-      players[idx] = { ...players[idx], name: newName, positions };
+      players[idx] = { ...players[idx], name: newName, jerseyNumber, positions };
       if (imageUrl) players[idx].image = imageUrl;
     }
   } else {
     if (players.find(p => p.name.toLowerCase() === newName.toLowerCase())) return showToast('Player already exists');
-    players.push({ name: newName, price: Number(config.base) || 0, image: imageUrl, positions });
+    players.push({ name: newName, price: Number(config.base) || 0, image: imageUrl, jerseyNumber, positions });
   }
   socket.emit('players:save', { category: catId, players });
   closePlayerEdit(); showToast('Player database updated');
@@ -5329,15 +5399,16 @@ const csvEscape = (v) => {
   return `"${str.replace(/"/g, '""')}"`;
 };
 const dlCSV = () => {
-  let r = [['Tier','Player','Positions','Base','Sold Price','Status','Type','Buyer']];
+  let r = [['Tier','Player','Jersey #','Positions','Base','Sold Price','Status','Type','Buyer']];
   STATE.categories.forEach(c => {
     (STATE.playersSnapshot[c.id] || []).forEach(p => {
       let s = 'Unsold', b = '-', sp = c.base, type = '-';
       const t = STATE.teams.find(x => teamHasPurchasedPlayer(x, c.id, p.name));
       const key = `${c.id}:${p.name}`;
       if (t) { sp = STATE.soldPrices?.[key] || sp; b = t.name; type = STATE.rtmEvents?.[key] ? 'RTM' : STATE.directSigns?.[key] ? 'Retained' : 'Sold'; s = 'Acquired'; }
+      const jersey = sanitizeJerseyNumber(p.jerseyNumber);
       const positions = normalizePlayerPositions(p.positions || p.position || []).join(' / ');
-      r.push([c.id, p.name, positions, c.base, sp, s, type, b]);
+      r.push([c.id, p.name, jersey, positions, c.base, sp, s, type, b]);
     });
   });
   const a = document.createElement('a');

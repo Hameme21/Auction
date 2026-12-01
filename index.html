@@ -510,7 +510,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .score-tile .captain-pill.compact { max-width: 100%; width: 100%; box-sizing: border-box; }
 .score-tile .football-quota-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: 100%; margin-top: 0; }
 .score-tile .football-quota-pill { text-align: center; padding: 3px 2px; font-size: 9px; overflow: hidden; text-overflow: ellipsis; }
-.score-tile.transfer-landed { border-color: rgba(102,255,99,0.9) !important; box-shadow: 0 0 28px rgba(102,255,99,0.45), inset 0 0 18px rgba(71,233,255,0.22) !important; animation: teamTransferLand 0.75s cubic-bezier(0.22,1,0.36,1); }
+.score-tile.transfer-landed, .admin-franchise-card.transfer-landed, .flying-transfer-target-pill.transfer-landed { border-color: rgba(102,255,99,0.9) !important; box-shadow: 0 0 28px rgba(102,255,99,0.45), inset 0 0 18px rgba(71,233,255,0.22) !important; animation: teamTransferLand 0.75s cubic-bezier(0.22,1,0.36,1); }
 @keyframes teamTransferLand {
   0% { transform: scale(1); }
   35% { transform: scale(1.06); }
@@ -522,6 +522,8 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .flying-transfer-meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
 .flying-transfer-title { font-family: var(--font-display); font-size: 13px; font-weight: 800; color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .flying-transfer-dest { font-size: 10px; font-weight: 800; color: #66ff63; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flying-transfer-target-pill { position: fixed; right: 16px; bottom: 24px; z-index: 10080; display: flex; align-items: center; gap: 10px; padding: 10px 14px; min-width: 190px; max-width: calc(100vw - 32px); border-radius: 14px; border: 1.5px solid rgba(71,233,255,0.45); background: linear-gradient(165deg, rgba(11,34,62,0.96), rgba(4,14,28,0.98)); box-shadow: 0 18px 40px rgba(0,0,0,0.6), 0 0 22px rgba(71,233,255,0.22); pointer-events: none; transition: opacity 0.25s ease; }
+@media (max-width: 767px) { .flying-transfer-target-pill { bottom: 112px; right: 12px; } }
 .draft-order-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .draft-order-card { padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.09); background: rgba(8,20,38,0.8); display: flex; flex-direction: column; gap: 8px; transition: all 0.2s; }
 .draft-order-card.is-active-turn { border-color: rgba(102,255,99,0.65); background: linear-gradient(160deg, rgba(16,45,35,0.92), rgba(8,24,42,0.94)); box-shadow: 0 0 24px rgba(102,255,99,0.18); }
@@ -3407,32 +3409,61 @@ socket.on('popup:update_image', data => {
 });
 
 let lastTransferAnimKey = '';
+const activeLandedTeamExpiry = {};
+
+function hasVisibleRect(rect, minSize = 20) {
+  return !!rect && rect.width > minSize && rect.height > minSize && rect.bottom > 0 && rect.right > 0 && rect.top < window.innerHeight && rect.left < window.innerWidth;
+}
+
 function capturePlayerSourceRect(category, name) {
   const popup = document.getElementById('auctionPlayerPopup');
   const frame = document.querySelector('#popupImgContainer .live-photo-frame') || document.getElementById('popupImgContainer');
   if (popup && !popup.classList.contains('hidden') && frame) {
     const r = frame.getBoundingClientRect();
-    if (r.width > 20 && r.height > 20) return { left: r.left, top: r.top, width: r.width, height: r.height };
+    if (hasVisibleRect(r)) return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+  const codeReveal = document.getElementById('liveCodeReveal');
+  if (popup && !popup.classList.contains('hidden') && codeReveal && !codeReveal.classList.contains('hidden')) {
+    const r = codeReveal.getBoundingClientRect();
+    if (hasVisibleRect(r)) return { left: r.left, top: r.top, width: r.width, height: r.height };
   }
   const tiles = Array.from(document.querySelectorAll('#badmintonDraftPanel .player-tile, #categoriesContainer .player-tile'));
-  const matching = tiles.find(el => el.dataset.name === name);
+  const matching = tiles.find(el => el.dataset.name === name && (!category || !el.dataset.category || el.dataset.category === category))
+    || tiles.find(el => el.dataset.name === name);
   if (matching) {
     const r = matching.getBoundingClientRect();
-    if (r.width > 20 && r.height > 20) return { left: r.left, top: r.top, width: r.width, height: r.height };
+    if (hasVisibleRect(r)) return { left: r.left, top: r.top, width: r.width, height: r.height };
   }
-  const idle = document.getElementById('liveAuctionMain') || document.body;
-  const r = idle.getBoundingClientRect();
-  return { left: r.left + Math.max(20, (r.width - 190) / 2), top: Math.max(90, r.top + 80), width: 190, height: 170 };
+  const liveContainers = ['liveAuctionMain', 'dashboardMyTeamContent', 'viewerRostersContent', 'dashAdminView', 'soldAnimationOverlay'];
+  for (const cid of liveContainers) {
+    const el = document.getElementById(cid);
+    if (!el || el.classList.contains('hidden')) continue;
+    const r = el.getBoundingClientRect();
+    if (hasVisibleRect(r, 40)) {
+      return {
+        left: r.left + Math.max(16, (r.width - 190) / 2),
+        top: Math.max(84, Math.min(window.innerHeight - 190, r.top + Math.min(90, Math.max(24, (r.height - 170) * 0.25)))),
+        width: 190,
+        height: 170
+      };
+    }
+  }
+  return {
+    left: Math.max(16, (window.innerWidth - 190) / 2),
+    top: Math.max(84, (window.innerHeight - 170) / 2 - 40),
+    width: 190,
+    height: 170
+  };
 }
 
 function findVisibleTeamScoreTile(teamId) {
   const tid = String(teamId || '');
   if (!tid) return null;
-  const containers = ['auctionScoreboard', 'dashboardScoreboard', 'viewerScoreboard'];
+  const containers = ['auctionScoreboard', 'dashboardScoreboard', 'viewerScoreboard', 'adminTeamsSummary'];
   for (const cid of containers) {
     const board = document.getElementById(cid);
     if (!board || board.offsetParent === null) continue;
-    const match = Array.from(board.querySelectorAll('.score-tile')).find(el => el.dataset.teamId === tid);
+    const match = Array.from(board.querySelectorAll('[data-team-id]')).find(el => el.dataset.teamId === tid);
     if (match) {
       const r = match.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) return match;
@@ -3441,37 +3472,64 @@ function findVisibleTeamScoreTile(teamId) {
   return null;
 }
 
+function createFallbackTransferTargetPill(team, teamId) {
+  const pill = document.createElement('div');
+  pill.className = 'flying-transfer-target-pill';
+  pill.dataset.teamId = String(teamId || '');
+  const teamName = team ? team.name : String(teamId || '');
+  const avatarHtml = (typeof teamAvatarHTML === 'function' && team) ? teamAvatarHTML(team, 34) : '';
+  pill.innerHTML = `
+    ${avatarHtml}
+    <div style="min-width:0;flex:1">
+      <div style="font-family:var(--font-display);font-weight:700;font-size:13px;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHTML(teamName)}</div>
+      <div style="font-size:9px;color:#66ff63;font-weight:700;text-transform:uppercase;letter-spacing:0.08em">Transfer Target</div>
+    </div>`;
+  document.body.appendChild(pill);
+  return pill;
+}
+
 function animatePlayerTransferToTeam({ category, name, price = 0, teamId, isRTM = false, isDirect = false, sourceRect = null }) {
   if (!teamId) return;
-  const targetTile = findVisibleTeamScoreTile(teamId);
-  if (!targetTile) return;
+  const team = STATE.teams.find(t => t.id === teamId);
+  const teamName = team ? team.name : teamId;
 
-  targetTile.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  let fallbackTargetPill = null;
+  let targetTile = findVisibleTeamScoreTile(teamId);
+  if (targetTile) {
+    targetTile.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+  } else {
+    fallbackTargetPill = createFallbackTransferTargetPill(team, teamId);
+    targetTile = fallbackTargetPill;
+  }
+
   const targetRect = targetTile.getBoundingClientRect();
-  if (targetRect.width === 0 || targetRect.height === 0) return;
+  if (targetRect.width === 0 || targetRect.height === 0) {
+    if (fallbackTargetPill) fallbackTargetPill.remove();
+    return;
+  }
 
   const snapPlayer = (STATE.playersSnapshot?.[category] || []).find(p => p.name === name) || {};
   const jersey = sanitizeJerseyNumber(snapPlayer.jerseyNumber);
   const imgUrl = sanitizeImageUrl(snapPlayer.image) || getPlayerFigureSVG(jersey);
-  const team = STATE.teams.find(t => t.id === teamId);
-  const teamName = team ? team.name : teamId;
 
   const cardWidth = 190;
   const cardHeight = 166;
   const startBox = sourceRect || capturePlayerSourceRect(category, name);
-  const startX = startBox.left + (startBox.width - cardWidth) / 2;
-  const startY = startBox.top + (startBox.height - cardHeight) / 2;
+  const rawStartX = startBox.left + (startBox.width - cardWidth) / 2;
+  const rawStartY = startBox.top + (startBox.height - cardHeight) / 2;
+  const startX = Math.max(12, Math.min(window.innerWidth - cardWidth - 12, rawStartX));
+  const startY = Math.max(12, Math.min(window.innerHeight - cardHeight - 12, rawStartY));
   const endX = targetRect.left + (targetRect.width - cardWidth) / 2;
   const endY = targetRect.top + (targetRect.height - cardHeight) / 2;
   const ctrlX = (startX + endX) / 2;
-  const ctrlY = Math.min(startY, endY) - Math.min(160, Math.max(70, Math.abs(endX - startX) * 0.25));
+  const ctrlY = Math.max(16, Math.min(startY, endY) - Math.min(160, Math.max(70, Math.abs(endX - startX) * 0.25)));
 
   const startCenterX = startX + cardWidth / 2;
   const startCenterY = startY + cardHeight / 2;
   const endCenterX = targetRect.left + 28;
   const endCenterY = targetRect.top + targetRect.height / 2;
   const beamCtrlX = (startCenterX + endCenterX) / 2;
-  const beamCtrlY = Math.min(startCenterY, endCenterY) - 90;
+  const beamCtrlY = Math.max(16, Math.min(startCenterY, endCenterY) - 90);
 
   const svgNS = 'http://www.w3.org/2000/svg';
   const trailSvg = document.createElementNS(svgNS, 'svg');
@@ -3508,13 +3566,24 @@ function animatePlayerTransferToTeam({ category, name, price = 0, teamId, isRTM 
   const finish = () => {
     flyCard.remove();
     trailSvg.remove();
-    const landedTile = findVisibleTeamScoreTile(teamId);
+    activeLandedTeamExpiry[String(teamId)] = Date.now() + 900;
+    const landedTile = findVisibleTeamScoreTile(teamId) || fallbackTargetPill;
     if (landedTile) {
       landedTile.classList.remove('transfer-landed');
       void landedTile.offsetWidth;
       landedTile.classList.add('transfer-landed');
       if (typeof createParticleBurst === 'function') createParticleBurst(landedTile, '#66ff63');
-      setTimeout(() => landedTile.classList.remove('transfer-landed'), 900);
+      setTimeout(() => {
+        document.querySelectorAll('[data-team-id].transfer-landed').forEach(el => {
+          if (el.dataset.teamId === String(teamId)) el.classList.remove('transfer-landed');
+        });
+      }, 900);
+    }
+    if (fallbackTargetPill) {
+      setTimeout(() => {
+        fallbackTargetPill.style.opacity = '0';
+        setTimeout(() => fallbackTargetPill.remove(), 260);
+      }, 850);
     }
   };
 
@@ -3833,7 +3902,7 @@ function renderAdminTeamsSummary() {
         while (topRows.length < 3) topRows.push('<div class="line"><span>Pending...</span><span class="price">--</span></div>');
 
         container.innerHTML += `
-        <div class="admin-franchise-card ${isCritical ? 'is-critical' : ''}" style="--budget-angle:${Math.max(0, Math.min(100, details.remainingPct))}%">
+        <div data-team-id="${escapeHTML(t.id)}" class="admin-franchise-card ${isCritical ? 'is-critical' : ''} ${(activeLandedTeamExpiry[String(t.id)] || 0) > Date.now() ? 'transfer-landed' : ''}" style="--budget-angle:${Math.max(0, Math.min(100, details.remainingPct))}%">
             <div class="team-head">
               <div class="team-head-left">
                 <div class="team-mark">${teamAvatarHTML(t, 46)}</div>
@@ -4309,7 +4378,8 @@ function renderScoreboards() {
       const captain = getTeamCaptain(t);
       const captainRow = captain.name || captain.photo ? captainPillHTML(t, 'compact') : '';
       const quotasHtml = footballQuotaBadgesHTML(t);
-      c.innerHTML += `<div data-team-id="${escapeHTML(t.id)}" class="score-tile" style="display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:8px;padding:11px 12px;">
+      const isLandedGlow = (activeLandedTeamExpiry[String(t.id)] || 0) > Date.now();
+      c.innerHTML += `<div data-team-id="${escapeHTML(t.id)}" class="score-tile${isLandedGlow ? ' transfer-landed' : ''}" style="display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:8px;padding:11px 12px;">
         <div class="score-tile-top">
           <div class="score-tile-team">
             ${teamAvatarHTML(t, 34)}

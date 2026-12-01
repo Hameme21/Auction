@@ -979,6 +979,95 @@ async function stop() {
   assert.match(livePopupImgAfterRemove, /^data:image\/svg\+xml/);
   assert.equal(decodeURIComponent(livePopupImgAfterRemove).includes('>07</text>'), true);
 
+  // Case 14: Flying player-to-team transfer animation works in Team panel (Dashboard, Live Bidding, Mobile) and Viewer panel (Dashboard & Live Bidding)
+  const animTeamCtx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const animTeamPage = await animTeamCtx.newPage();
+  animTeamPage.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await animTeamPage.goto(url);
+  await animTeamPage.getByRole('heading', { name: 'Excel Import League' }).click();
+  await animTeamPage.locator('[data-login-role="team"]').click();
+  await animTeamPage.locator('#participantConnectBtn').click();
+  await animTeamPage.locator('#loginTeamId').selectOption('T1');
+  await animTeamPage.locator('#loginPass').fill('t1-pass');
+  await animTeamPage.getByRole('button', { name: 'Enter auction room' }).click();
+  await animTeamPage.waitForSelector('#appContainer:not(.hidden)');
+  await animTeamPage.waitForSelector('#dashboardScoreboard .score-tile[data-team-id="T2"]');
+
+  const animViewerCtx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const animViewerPage = await animViewerCtx.newPage();
+  animViewerPage.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await animViewerPage.goto(url);
+  await animViewerPage.getByRole('heading', { name: 'Excel Import League' }).click();
+  await animViewerPage.locator('[data-login-role="listener"]').click();
+  await animViewerPage.locator('#participantConnectBtn').click();
+  await animViewerPage.locator('#loginPass').fill('1234');
+  await animViewerPage.getByRole('button', { name: 'Enter auction room' }).click();
+  await animViewerPage.waitForSelector('#appContainer:not(.hidden)');
+  await animViewerPage.waitForSelector('#viewerScoreboard .score-tile[data-team-id="T2"]');
+
+  // 14A: Team & Viewer sitting on Dashboard -> player sold to T2 animates cleanly onto #dashboardScoreboard / #viewerScoreboard
+  excelAdmin.emit('player:sold', { category: 'PLATINUM', name: 'Keeper Seven', price: 145, teamId: 'T2' });
+  await Promise.all([
+    animTeamPage.waitForSelector('.flying-transfer-card[data-player-name="Keeper Seven"][data-target-team-id="T2"]'),
+    animTeamPage.waitForSelector('.flying-transfer-svg path'),
+    animViewerPage.waitForSelector('.flying-transfer-card[data-player-name="Keeper Seven"][data-target-team-id="T2"]'),
+    animViewerPage.waitForSelector('.flying-transfer-svg path')
+  ]);
+  await Promise.all([
+    animTeamPage.waitForFunction(() => document.querySelector('#dashboardScoreboard .score-tile[data-team-id="T2"]')?.classList.contains('transfer-landed')),
+    animViewerPage.waitForFunction(() => document.querySelector('#viewerScoreboard .score-tile[data-team-id="T2"]')?.classList.contains('transfer-landed'))
+  ]);
+  await Promise.all([
+    animTeamPage.waitForFunction(() => !document.querySelector('.flying-transfer-card')),
+    animViewerPage.waitForFunction(() => !document.querySelector('.flying-transfer-card'))
+  ]);
+
+  // 14B: Team & Viewer on Live Bidding (plus Mobile Team 390x844 fallback badge) -> player sold to T1
+  await animTeamPage.evaluate(() => showSection('sectionLiveAuction'));
+  await animViewerPage.evaluate(() => showSection('sectionLiveAuction'));
+  await animTeamPage.waitForSelector('#auctionScoreboard .score-tile[data-team-id="T1"]');
+  await animViewerPage.waitForSelector('#auctionScoreboard .score-tile[data-team-id="T1"]');
+
+  const mobileTeamCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const mobileTeamPage = await mobileTeamCtx.newPage();
+  mobileTeamPage.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await mobileTeamPage.goto(url);
+  await mobileTeamPage.getByRole('heading', { name: 'Excel Import League' }).click();
+  await mobileTeamPage.locator('[data-login-role="team"]').click();
+  await mobileTeamPage.locator('#participantConnectBtn').click();
+  await mobileTeamPage.locator('#loginTeamId').selectOption('T1');
+  await mobileTeamPage.locator('#loginPass').fill('t1-pass');
+  await mobileTeamPage.getByRole('button', { name: 'Enter auction room' }).click();
+  await mobileTeamPage.waitForSelector('#appContainer:not(.hidden)');
+  await mobileTeamPage.evaluate(() => showSection('sectionLiveAuction'));
+
+  excelAdmin.emit('admin:select_player', { category: 'CAT_BOWL', name: 'Taskin Ahmed', base: 50, currentPrice: 50 });
+  await Promise.all([
+    animTeamPage.waitForSelector('#auctionPlayerPopup:not(.hidden)'),
+    animViewerPage.waitForSelector('#auctionPlayerPopup:not(.hidden)'),
+    mobileTeamPage.waitForSelector('#auctionPlayerPopup:not(.hidden)')
+  ]);
+
+  excelAdmin.emit('player:sold', { category: 'CAT_BOWL', name: 'Taskin Ahmed', price: 50, teamId: 'T1' });
+  await Promise.all([
+    animTeamPage.waitForSelector('.flying-transfer-card[data-player-name="Taskin Ahmed"][data-target-team-id="T1"]'),
+    animTeamPage.waitForSelector('.flying-transfer-svg path'),
+    animViewerPage.waitForSelector('.flying-transfer-card[data-player-name="Taskin Ahmed"][data-target-team-id="T1"]'),
+    animViewerPage.waitForSelector('.flying-transfer-svg path'),
+    mobileTeamPage.waitForSelector('.flying-transfer-card[data-player-name="Taskin Ahmed"][data-target-team-id="T1"]'),
+    mobileTeamPage.waitForSelector('.flying-transfer-target-pill[data-team-id="T1"]')
+  ]);
+  await Promise.all([
+    animTeamPage.waitForFunction(() => document.querySelector('#auctionScoreboard .score-tile[data-team-id="T1"]')?.classList.contains('transfer-landed')),
+    animViewerPage.waitForFunction(() => document.querySelector('#auctionScoreboard .score-tile[data-team-id="T1"]')?.classList.contains('transfer-landed')),
+    mobileTeamPage.waitForFunction(() => document.querySelector('.flying-transfer-target-pill[data-team-id="T1"]')?.classList.contains('transfer-landed'))
+  ]);
+  await Promise.all([
+    animTeamPage.waitForFunction(() => !document.querySelector('.flying-transfer-card')),
+    animViewerPage.waitForFunction(() => !document.querySelector('.flying-transfer-card')),
+    mobileTeamPage.waitForFunction(() => !document.querySelector('.flying-transfer-card'))
+  ]);
+
   assert.deepEqual(pageErrors, []);
   console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Editable Category Base/Step, Remove Captain & Player Photos, Dual Live Bidding Lotteries (Whole DB + Category-Wise), Jersey Numbers in Player DB & Figure SVG, Flying Player-to-Team Transfer Animation, optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
 })().catch(e => {

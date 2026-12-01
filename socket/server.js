@@ -1362,15 +1362,84 @@ async function loadFromFirebase() {
     }
 }
 
-function getSaleReserve(team, activeCategory, league) {
-    if (getLeagueSport(league) !== 'cricket') return 0;
-    const cats = (league && Array.isArray(league.categories)) ? league.categories : (STATE.categories || []);
-    return cats.reduce((total, cat) => {
-        if (cat.id !== activeCategory && getTeamCategoryPurchases(team, cat.id).length === 0) {
-            return total + (Number(cat.base) || 0);
+function getFootballSlotReserve(team, activeCategory, activePlayerName, activePositions, league) {
+    if (!team || !league) return 0;
+    const { counts, limits } = getTeamFootballPositionCounts(team, league);
+    const nextCounts = { ...counts };
+    const posCheck = canTeamAddFootballPlayer(team, activePositions, league);
+    if (!posCheck.ok) return 0;
+    if (posCheck.slot) {
+        nextCounts[posCheck.slot] = (nextCounts[posCheck.slot] || 0) + 1;
+    }
+
+    const need = {};
+    let totalNeed = 0;
+    for (const pos of FOOTBALL_POSITIONS) {
+        const rem = limits[pos] !== null ? Math.max(0, limits[pos] - (nextCounts[pos] || 0)) : 0;
+        need[pos] = rem;
+        totalNeed += rem;
+    }
+    if (totalNeed <= 0) return 0;
+
+    const soldKeys = new Set();
+    (league.teams || []).forEach(t => {
+        getAllTeamPurchases(t).forEach(({ cat, name }) => soldKeys.add(`${cat}:${name}`));
+    });
+
+    const cats = Array.isArray(league.categories) ? league.categories : (STATE.categories || []);
+    const unsoldPool = [];
+    cats.forEach(cat => {
+        const catBase = Math.max(0, Number(cat.base) || 0);
+        const list = (league.playersSnapshot && Array.isArray(league.playersSnapshot[cat.id])) ? league.playersSnapshot[cat.id] : [];
+        list.forEach(p => {
+            if (!p || !p.name) return;
+            if (soldKeys.has(`${cat.id}:${p.name}`)) return;
+            if (cat.id === activeCategory && activePlayerName && p.name === activePlayerName) return;
+            unsoldPool.push({
+                base: catBase,
+                positions: normalizeFootballPositions(p.positions || p.position || [])
+            });
+        });
+    });
+
+    // Assign cheapest unsold players first (single-position specialists before multi-position) to remaining slots
+    unsoldPool.sort((a, b) => {
+        if (a.base !== b.base) return a.base - b.base;
+        const aLen = a.positions.length || 99;
+        const bLen = b.positions.length || 99;
+        return aLen - bLen;
+    });
+
+    let reserve = 0;
+    for (const p of unsoldPool) {
+        if (totalNeed <= 0) break;
+        const slot = p.positions.length
+            ? p.positions.find(pos => need[pos] > 0)
+            : FOOTBALL_POSITIONS.find(pos => need[pos] > 0);
+        if (slot) {
+            need[slot] -= 1;
+            totalNeed -= 1;
+            reserve += p.base;
         }
-        return total;
-    }, 0);
+    }
+    return reserve;
+}
+
+function getSaleReserve(team, activeCategory, league, activePlayerName = null, activePositions = null) {
+    const sport = getLeagueSport(league);
+    if (sport === 'cricket') {
+        const cats = (league && Array.isArray(league.categories)) ? league.categories : (STATE.categories || []);
+        return cats.reduce((total, cat) => {
+            if (cat.id !== activeCategory && getTeamCategoryPurchases(team, cat.id).length === 0) {
+                return total + (Number(cat.base) || 0);
+            }
+            return total;
+        }, 0);
+    }
+    if (sport === 'football') {
+        return getFootballSlotReserve(team, activeCategory, activePlayerName, activePositions, league);
+    }
+    return 0;
 }
 
 function isRTMImpactLocked(teamId, category, name, STATE = getLeague('admin')) {
@@ -1415,7 +1484,8 @@ function validateRTMOffer({ category, name, rtmTeamId, rtmPrice }, STATE = getLe
         return { ok: false, msg: `❌ RTM Failed: amount must be greater than ৳${currentBid} in ৳${inc} steps` };
     }
 
-    const reserve = getSaleReserve(team, category, STATE);
+    const activePlayerObj = (STATE.playersSnapshot?.[category] || []).find(p => p.name === name);
+    const reserve = getSaleReserve(team, category, STATE, name, activePlayerObj?.positions || activePlayerObj?.position);
     const maxOffer = Math.max(0, (Number(team.purse) || 0) - reserve);
     if (price > maxOffer || Number(team.purse) < price) {
         return { ok: false, msg: `❌ RTM Failed: ${team.name} can enforce up to ৳${maxOffer}` };
@@ -1445,9 +1515,11 @@ function executeSale(data, hostId) {
             if (hostKey === 'admin') io.to('host:admin').emit('admin:toast', { msg: err });
             return false;
         }
+        let activeFootballPos = null;
         if (sport === 'football') {
             const playerObj = (league.playersSnapshot?.[data.category] || []).find(p => p.name === data.name);
-            const posCheck = canTeamAddFootballPlayer(team, playerObj?.positions || playerObj?.position, league);
+            activeFootballPos = playerObj?.positions || playerObj?.position;
+            const posCheck = canTeamAddFootballPlayer(team, activeFootballPos, league);
             if (!posCheck.ok) {
                 const err = `❌ Sale Failed: ${posCheck.msg}`;
                 io.to(`host:${hostKey}`).emit('admin:toast', { msg: err });
@@ -1456,7 +1528,7 @@ function executeSale(data, hostId) {
             }
         }
 
-        const requiredReserve = getSaleReserve(team, data.category, league);
+        const requiredReserve = getSaleReserve(team, data.category, league, data.name, activeFootballPos);
 
         if ((Number(team.purse) - validPrice) < requiredReserve) {
             const err = `❌ Sale Failed: ${team.name} lacks reserve purse!`;
@@ -2324,23 +2396,25 @@ io.on('connection', (socket) => {
                 socket.emit('admin:toast', { msg: `❌ Insufficient purse balance (Purse: ৳${team.purse})` });
                 return;
             }
-            const reserve = getSaleReserve(team, data.category, league);
-            if ((Number(team.purse) - validPrice) < reserve) {
-                socket.emit('admin:toast', { msg: `❌ Must reserve ৳${reserve} for remaining required slots!` });
-                return;
-            }
             const sport = getLeagueSport(league);
             if (sport === 'cricket' && getTeamCategoryPurchases(team, data.category).length > 0) {
                 socket.emit('admin:toast', { msg: `❌ You already have a player from ${data.category}` });
                 return;
             }
+            let activeFootballPos = null;
             if (sport === 'football') {
                 const playerObj = (league.playersSnapshot?.[data.category] || []).find(p => p.name === data.name);
-                const posCheck = canTeamAddFootballPlayer(team, playerObj?.positions || playerObj?.position, league);
+                activeFootballPos = playerObj?.positions || playerObj?.position;
+                const posCheck = canTeamAddFootballPlayer(team, activeFootballPos, league);
                 if (!posCheck.ok) {
                     socket.emit('admin:toast', { msg: `❌ ${posCheck.msg}` });
                     return;
                 }
+            }
+            const reserve = getSaleReserve(team, data.category, league, data.name, activeFootballPos);
+            if ((Number(team.purse) - validPrice) < reserve) {
+                socket.emit('admin:toast', { msg: `❌ Must reserve ৳${reserve} for remaining required slots!` });
+                return;
             }
         }
 

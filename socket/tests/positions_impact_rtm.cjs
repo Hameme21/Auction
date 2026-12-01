@@ -1068,6 +1068,92 @@ async function stop() {
     mobileTeamPage.waitForFunction(() => !document.querySelector('.flying-transfer-card'))
   ]);
 
+  // Case 15: Football peak-bid reserve & UI gray-out lock (must hold base prices for all remaining unfilled squad slots, e.g. 9 players)
+  const capAdminCtx = await browser.newContext();
+  const capAdminPage = await capAdminCtx.newPage();
+  capAdminPage.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await capAdminPage.goto(url);
+  await capAdminPage.getByRole('button', { name: '+ Create auction room', exact: true }).click();
+  await capAdminPage.locator('#createRoomForm .sport-option-btn[data-sport="football"]').click();
+  await capAdminPage.locator('#roomName').fill('Football Reserve 9 Cup');
+  await capAdminPage.locator('#roomAdminPassword').fill('res-pass-2026');
+  await capAdminPage.getByRole('button', { name: 'Create room & set up tournament' }).click();
+  await capAdminPage.waitForSelector('#appContainer:not(.hidden)');
+  const capSession = await capAdminPage.evaluate(() => JSON.parse(localStorage.getItem('auctioncmd.session.v1')));
+  const capRoomId = capSession.username;
+  const capAdmin = await connect();
+  p = event(capAdmin, 'manager:logged_in');
+  capAdmin.emit('manager:login', { username: capRoomId, password: 'res-pass-2026' });
+  await p;
+
+  p = event(capAdmin, 'state:updated');
+  capAdmin.emit('admin:updateConfig', {
+    teams: [
+      { id: 'R1', name: 'Red Reserve', password: 'r1', purse: 500, positionLimits: { 'Goal Keeper': 1, Defense: 2, Midfield: 4, Forward: 2 } },
+      { id: 'B1', name: 'Blue Rich', password: 'b1', purse: 2000, positionLimits: { 'Goal Keeper': 1, Defense: 2, Midfield: 4, Forward: 2 } }
+    ],
+    categories: [
+      { id: 'GK_W', name: 'Goalkeeper_White', base: 50, increment: 10 },
+      { id: 'DEF_W', name: 'Defender_White', base: 50, increment: 10 },
+      { id: 'MID_W', name: 'Midfielder_White', base: 50, increment: 10 },
+      { id: 'FWD_W', name: 'Forward_White', base: 50, increment: 10 }
+    ]
+  });
+  await p;
+
+  // Populate 9+ unsold players across positions (each category base = 50 -> 8 remaining slots reserve 8 * 50 = 400 -> R1 peak bid is 100!)
+  for (const [cid, list] of [
+    ['GK_W', [{ name: 'GK A', positions: ['Goal Keeper'] }, { name: 'GK B', positions: ['Goal Keeper'] }]],
+    ['DEF_W', [{ name: 'DEF A', positions: ['Defense'] }, { name: 'DEF B', positions: ['Defense'] }, { name: 'DEF C', positions: ['Defense'] }]],
+    ['MID_W', [{ name: 'MID A', positions: ['Midfield'] }, { name: 'MID B', positions: ['Midfield'] }, { name: 'MID C', positions: ['Midfield'] }, { name: 'MID D', positions: ['Midfield'] }, { name: 'MID E', positions: ['Midfield'] }]],
+    ['FWD_W', [{ name: 'FWD A', positions: ['Forward'] }, { name: 'FWD B', positions: ['Forward'] }, { name: 'FWD C', positions: ['Forward'] }]]
+  ]) {
+    p = event(capAdmin, 'state:updated');
+    capAdmin.emit('players:save', { category: cid, players: list });
+    await p;
+  }
+
+  const r1Sock = await connect();
+  p = event(r1Sock, 'auction:enter');
+  r1Sock.emit('team:login', { hostId: capRoomId, role: 'team', teamId: 'R1', password: 'r1' });
+  await p;
+
+  const r1Ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const r1Page = await r1Ctx.newPage();
+  r1Page.on('pageerror', err => pageErrors.push(err.stack || String(err)));
+  await r1Page.goto(url);
+  await r1Page.getByRole('heading', { name: 'Football Reserve 9 Cup' }).click();
+  await r1Page.locator('[data-login-role="team"]').click();
+  await r1Page.locator('#participantConnectBtn').click();
+  await r1Page.locator('#loginTeamId').selectOption('R1');
+  await r1Page.locator('#loginPass').fill('r1');
+  await r1Page.getByRole('button', { name: 'Enter auction room' }).click();
+  await r1Page.waitForSelector('#appContainer:not(.hidden)');
+  await r1Page.evaluate(() => showSection('sectionLiveAuction'));
+
+  p = event(capAdmin, 'popup:open');
+  capAdmin.emit('admin:select_player', { category: 'FWD_W', name: 'FWD A', base: 50, currentPrice: 50 });
+  await p;
+  capAdmin.emit('admin:start_bidding');
+
+  // R1 starts eligible at 50; once B1 bids 100, nextBid = 110 breaks R1's 400 reserve (500 - 110 = 390 < 400) -> R1 greys out + CAN'T BID + server rejects 110!
+  await r1Page.waitForFunction(() => document.getElementById('btnTeamBid')?.textContent === 'BID ৳50' && !document.getElementById('btnTeamBid')?.disabled);
+  p = event(capAdmin, 'player:bid');
+  capAdmin.emit('player:bid', { category: 'FWD_W', name: 'FWD A', price: 100, teamId: 'B1' });
+  await p;
+
+  await r1Page.waitForFunction(() => {
+    const btn = document.getElementById('btnTeamBid');
+    const pop = document.getElementById('auctionPlayerPopup');
+    const tile = document.querySelector('#auctionScoreboard .score-tile[data-team-id="R1"]');
+    return btn?.disabled === true && btn?.textContent === "CAN'T BID" && pop?.style.filter.includes('grayscale') && tile?.style.filter.includes('grayscale');
+  });
+
+  p = event(r1Sock, 'admin:toast');
+  r1Sock.emit('player:bid', { category: 'FWD_W', name: 'FWD A', price: 110, teamId: 'R1' });
+  const reserveErr = await p;
+  assert.match(reserveErr.msg, /Must reserve ৳400/i);
+
   assert.deepEqual(pageErrors, []);
   console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Editable Category Base/Step, Remove Captain & Player Photos, Dual Live Bidding Lotteries (Whole DB + Category-Wise), Jersey Numbers in Player DB & Figure SVG, Flying Player-to-Team Transfer Animation, optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
 })().catch(e => {

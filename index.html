@@ -469,7 +469,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .rtm-badge { background: linear-gradient(135deg, rgba(236,72,153,0.15), rgba(219,39,119,0.08)); border: 1px solid rgba(236,72,153,0.3); border-radius: 8px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; }
 
-#soldAnimationOverlay { position: fixed; inset: 0; z-index: 9999; background: rgba(6,9,16,0.98); display: flex; align-items: center; justify-content: center; }
+#soldAnimationOverlay { position: fixed; inset: 0; z-index: 9999; background: rgba(6,9,16,0.72); backdrop-filter: blur(5px); display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .overlay { position: fixed; inset: 0; z-index: 5000; background: rgba(6,9,16,0.88); backdrop-filter: blur(12px); display: flex; align-items: center; justify-content: center; padding: 1rem; overflow-y: auto; }
 .modal { background: linear-gradient(180deg, rgba(10,33,64,0.98), rgba(4,13,29,0.98)); padding: 22px; border-radius: var(--radius-xl); width: 100%; max-width: 520px; border: 1px solid rgba(120,183,255,0.22); box-shadow: 0 30px 90px rgba(0,8,28,0.7); text-align: center; max-height: 95vh; overflow-y: auto; animation: modalRise 0.35s cubic-bezier(0.16,1,0.3,1); }
 @media(min-width:768px) { .modal { padding: 36px; } }
@@ -510,6 +510,18 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .score-tile .captain-pill.compact { max-width: 100%; width: 100%; box-sizing: border-box; }
 .score-tile .football-quota-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: 100%; margin-top: 0; }
 .score-tile .football-quota-pill { text-align: center; padding: 3px 2px; font-size: 9px; overflow: hidden; text-overflow: ellipsis; }
+.score-tile.transfer-landed { border-color: rgba(102,255,99,0.9) !important; box-shadow: 0 0 28px rgba(102,255,99,0.45), inset 0 0 18px rgba(71,233,255,0.22) !important; animation: teamTransferLand 0.75s cubic-bezier(0.22,1,0.36,1); }
+@keyframes teamTransferLand {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+.flying-transfer-svg { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 10085; overflow: visible; }
+.flying-transfer-card { position: fixed; top: 0; left: 0; width: 190px; border-radius: 14px; overflow: hidden; border: 2px solid #66ff63; background: linear-gradient(165deg, rgba(11,34,62,0.98), rgba(4,14,28,0.98)); box-shadow: 0 24px 60px rgba(0,0,0,0.7), 0 0 36px rgba(71,233,255,0.45); pointer-events: none; z-index: 10095; will-change: transform, opacity; transform-origin: center center; }
+.flying-transfer-card img { width: 100%; height: 112px; object-fit: cover; display: block; }
+.flying-transfer-meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
+.flying-transfer-title { font-family: var(--font-display); font-size: 13px; font-weight: 800; color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flying-transfer-dest { font-size: 10px; font-weight: 800; color: #66ff63; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .draft-order-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .draft-order-card { padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.09); background: rgba(8,20,38,0.8); display: flex; flex-direction: column; gap: 8px; transition: all 0.2s; }
 .draft-order-card.is-active-turn { border-color: rgba(102,255,99,0.65); background: linear-gradient(160deg, rgba(16,45,35,0.92), rgba(8,24,42,0.94)); box-shadow: 0 0 24px rgba(102,255,99,0.18); }
@@ -521,7 +533,8 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .logo-drop-zone:hover { border-color: var(--accent); }
 .logo-drop-zone img { width: 100%; height: 100%; object-fit: cover; }
 .captain-box { margin-top: 12px; padding: 10px; border: 1px solid rgba(255,255,255,0.07); background: rgba(0,0,0,0.2); border-radius: var(--radius); }
-.captain-box > div { min-width: 0; display: grid !important; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 10px !important; }
+.captain-box > .captain-input-row { min-width: 0; display: grid !important; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 10px !important; }
+.captain-box-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .captain-box .t-captain-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .captain-photo-drop { width: 48px; height: 48px; border-radius: 50%; border: 2px dashed rgba(255,255,255,0.15); display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; background: rgba(0,0,0,0.3); flex-shrink: 0; transition: border-color 0.2s; }
 .captain-photo-drop:hover { border-color: var(--accent); }
@@ -1902,11 +1915,12 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
       <h3 style="font-family:var(--font-display);font-size:1.1rem;font-weight:800;margin-bottom:20px" id="playerEditTitle">Add Player</h3>
       <input type="hidden" id="playerEditCat">
       <input type="hidden" id="playerEditOldName">
-      <div style="display:flex;justify-content:center;margin-bottom:20px">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:20px">
         <div id="playerEditImgDrop" style="width:90px;height:90px;border-radius:var(--radius);border:2px dashed rgba(255,255,255,0.12);background:rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;position:relative;transition:border-color 0.2s" onmouseover="this.style.borderColor='var(--accent)'" onmouseout="this.style.borderColor='rgba(255,255,255,0.12)'">
           <img id="playerEditImg" src="" class="hidden" style="width:100%;height:100%;object-fit:cover; max-width: 100%;">
           <span id="playerEditImgText" style="font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.08em;text-align:center;padding:8px">Upload Photo</span>
         </div>
+        <button type="button" id="btnRemovePlayerPhoto" onclick="removePlayerEditPhoto()" class="ghost small hidden" style="color:var(--danger);border-color:rgba(239,68,68,0.3);font-size:10px;padding:4px 10px">Remove Photo</button>
       </div>
       <div style="display:flex;gap:12px;align-items:flex-end;text-align:left;margin-bottom:16px">
         <div style="flex:1;min-width:0">
@@ -3392,8 +3406,150 @@ socket.on('popup:update_image', data => {
   }
 });
 
+let lastTransferAnimKey = '';
+function capturePlayerSourceRect(category, name) {
+  const popup = document.getElementById('auctionPlayerPopup');
+  const frame = document.querySelector('#popupImgContainer .live-photo-frame') || document.getElementById('popupImgContainer');
+  if (popup && !popup.classList.contains('hidden') && frame) {
+    const r = frame.getBoundingClientRect();
+    if (r.width > 20 && r.height > 20) return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+  const tiles = Array.from(document.querySelectorAll('#badmintonDraftPanel .player-tile, #categoriesContainer .player-tile'));
+  const matching = tiles.find(el => el.dataset.name === name);
+  if (matching) {
+    const r = matching.getBoundingClientRect();
+    if (r.width > 20 && r.height > 20) return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+  const idle = document.getElementById('liveAuctionMain') || document.body;
+  const r = idle.getBoundingClientRect();
+  return { left: r.left + Math.max(20, (r.width - 190) / 2), top: Math.max(90, r.top + 80), width: 190, height: 170 };
+}
+
+function findVisibleTeamScoreTile(teamId) {
+  const tid = String(teamId || '');
+  if (!tid) return null;
+  const containers = ['auctionScoreboard', 'dashboardScoreboard', 'viewerScoreboard'];
+  for (const cid of containers) {
+    const board = document.getElementById(cid);
+    if (!board || board.offsetParent === null) continue;
+    const match = Array.from(board.querySelectorAll('.score-tile')).find(el => el.dataset.teamId === tid);
+    if (match) {
+      const r = match.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return match;
+    }
+  }
+  return null;
+}
+
+function animatePlayerTransferToTeam({ category, name, price = 0, teamId, isRTM = false, isDirect = false, sourceRect = null }) {
+  if (!teamId) return;
+  const targetTile = findVisibleTeamScoreTile(teamId);
+  if (!targetTile) return;
+
+  targetTile.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const targetRect = targetTile.getBoundingClientRect();
+  if (targetRect.width === 0 || targetRect.height === 0) return;
+
+  const snapPlayer = (STATE.playersSnapshot?.[category] || []).find(p => p.name === name) || {};
+  const jersey = sanitizeJerseyNumber(snapPlayer.jerseyNumber);
+  const imgUrl = sanitizeImageUrl(snapPlayer.image) || getPlayerFigureSVG(jersey);
+  const team = STATE.teams.find(t => t.id === teamId);
+  const teamName = team ? team.name : teamId;
+
+  const cardWidth = 190;
+  const cardHeight = 166;
+  const startBox = sourceRect || capturePlayerSourceRect(category, name);
+  const startX = startBox.left + (startBox.width - cardWidth) / 2;
+  const startY = startBox.top + (startBox.height - cardHeight) / 2;
+  const endX = targetRect.left + (targetRect.width - cardWidth) / 2;
+  const endY = targetRect.top + (targetRect.height - cardHeight) / 2;
+  const ctrlX = (startX + endX) / 2;
+  const ctrlY = Math.min(startY, endY) - Math.min(160, Math.max(70, Math.abs(endX - startX) * 0.25));
+
+  const startCenterX = startX + cardWidth / 2;
+  const startCenterY = startY + cardHeight / 2;
+  const endCenterX = targetRect.left + 28;
+  const endCenterY = targetRect.top + targetRect.height / 2;
+  const beamCtrlX = (startCenterX + endCenterX) / 2;
+  const beamCtrlY = Math.min(startCenterY, endCenterY) - 90;
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const trailSvg = document.createElementNS(svgNS, 'svg');
+  trailSvg.setAttribute('class', 'flying-transfer-svg');
+  trailSvg.setAttribute('viewBox', `0 0 ${window.innerWidth} ${window.innerHeight}`);
+  const arcPath = document.createElementNS(svgNS, 'path');
+  const dAttr = `M ${startCenterX} ${startCenterY} Q ${beamCtrlX} ${beamCtrlY} ${endCenterX} ${endCenterY}`;
+  arcPath.setAttribute('d', dAttr);
+  arcPath.setAttribute('fill', 'none');
+  arcPath.setAttribute('stroke', isRTM ? '#ec4899' : (isDirect ? '#2f7df6' : '#66ff63'));
+  arcPath.setAttribute('stroke-width', '3.5');
+  arcPath.setAttribute('stroke-linecap', 'round');
+  arcPath.setAttribute('stroke-dasharray', '10 8');
+  arcPath.setAttribute('opacity', '0.85');
+  trailSvg.appendChild(arcPath);
+  document.body.appendChild(trailSvg);
+
+  const flyCard = document.createElement('div');
+  flyCard.className = 'flying-transfer-card';
+  flyCard.dataset.playerName = name;
+  flyCard.dataset.targetTeamId = teamId;
+  const priceTag = Number(price) > 0 ? ` · ৳${price}` : '';
+  const jerseyBadge = jersey ? ` #${escapeHTML(jersey)}` : '';
+  flyCard.innerHTML = `
+    <img src="${escapeHTML(imgUrl)}" alt="">
+    <div class="flying-transfer-meta">
+      <div class="flying-transfer-title">${escapeHTML(name)}${jerseyBadge}</div>
+      <div class="flying-transfer-dest">→ ${escapeHTML(teamName)}${escapeHTML(priceTag)}</div>
+    </div>`;
+  document.body.appendChild(flyCard);
+
+  const duration = 760;
+  const started = performance.now();
+  const finish = () => {
+    flyCard.remove();
+    trailSvg.remove();
+    const landedTile = findVisibleTeamScoreTile(teamId);
+    if (landedTile) {
+      landedTile.classList.remove('transfer-landed');
+      void landedTile.offsetWidth;
+      landedTile.classList.add('transfer-landed');
+      if (typeof createParticleBurst === 'function') createParticleBurst(landedTile, '#66ff63');
+      setTimeout(() => landedTile.classList.remove('transfer-landed'), 900);
+    }
+  };
+
+  const step = (now) => {
+    const rawT = Math.min(1, (now - started) / duration);
+    const t = rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+    const inv = 1 - t;
+    const x = inv * inv * startX + 2 * inv * t * ctrlX + t * t * endX;
+    const y = inv * inv * startY + 2 * inv * t * ctrlY + t * t * endY;
+    const scale = rawT < 0.16 ? 1 + (rawT / 0.16) * 0.08 : 1.08 - ((t - 0.16) / 0.84) * 0.72;
+    const tilt = Math.sin(rawT * Math.PI) * (endX >= startX ? 6 : -6);
+    const opacity = rawT > 0.86 ? Math.max(0, 1 - (rawT - 0.86) / 0.14) : 1;
+    flyCard.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${Math.max(0.28, scale)}) rotate(${tilt}deg)`;
+    flyCard.style.opacity = String(opacity);
+    arcPath.setAttribute('stroke-dashoffset', String(-rawT * 140));
+    arcPath.setAttribute('opacity', String(Math.max(0, 0.9 * (1 - rawT * 0.75))));
+    if (rawT < 1) requestAnimationFrame(step);
+    else finish();
+  };
+  requestAnimationFrame(step);
+}
+
+function schedulePlayerTransferAnimation(payload, delayMs = 620) {
+  const key = `${payload.category}:${payload.name}:${payload.teamId}:${payload.pickNumber || payload.price || 0}`;
+  if (lastTransferAnimKey === key) return;
+  lastTransferAnimKey = key;
+  setTimeout(() => { lastTransferAnimKey = ''; }, 2500);
+  setTimeout(() => {
+    animatePlayerTransferToTeam(payload);
+  }, delayMs);
+}
+
 socket.on('player:sold', data => {
   const { category, name, price, teamId, isDirect, isRTM } = data.payload;
+  const capturedSourceRect = capturePlayerSourceRect(category, name);
   STATE.teams = data.teams;
   if (!STATE.soldPrices) STATE.soldPrices = {};
   STATE.soldPrices[`${category}:${name}`] = price;
@@ -3414,6 +3570,8 @@ socket.on('player:sold', data => {
   document.getElementById('liveAuctionMain')?.classList.remove('is-player-active', 'is-revealing-player');
   document.getElementById('auctionIdleState').classList.remove('hidden');
   document.getElementById('auctionIdleState')?.classList.remove('admin-code-active');
+  renderScoreboards();
+  schedulePlayerTransferAnimation({ category, name, price, teamId, isDirect, isRTM, sourceRect: capturedSourceRect }, 620);
   
   const t = STATE.teams.find(x => x.id === teamId);
   const titleEl = document.getElementById('animTitle');
@@ -3434,7 +3592,7 @@ socket.on('player:sold', data => {
   setTimeout(() => {
     document.getElementById('soldAnimationOverlay').classList.add('hidden');
     renderAll();
-  }, 3500);
+  }, 1800);
   
   const label = isRTM ? 'RTM' : (isDirect ? 'RETAINED' : 'SOLD');
   log(`<span style="font-weight:700;color:white">${label}</span>: ${escapeHTML(name)} → <span style="color:var(--accent-2);font-weight:700">${escapeHTML(t ? t.name : teamId)}</span> ৳${price}`);
@@ -3876,6 +4034,8 @@ function renderBadmintonDraftPanel() {
 socket.on('badminton:picked', (data) => {
   if (!data) return;
   const team = STATE.teams.find(t => t.id === data.teamId);
+  const sourceRect = capturePlayerSourceRect(data.category, data.name);
+  schedulePlayerTransferAnimation({ category: data.category, name: data.name, price: 0, teamId: data.teamId, pickNumber: data.pickNumber, sourceRect }, 60);
   log(`<span style="color:var(--emerald);font-weight:700">DRAFT #${escapeHTML(data.pickNumber)}</span>: ${escapeHTML(data.name)} → <span style="color:var(--accent-2);font-weight:700">${escapeHTML(team ? team.name : data.teamId)}</span>`);
 });
 
@@ -4309,6 +4469,17 @@ window.saveCategoryLimit = (catId, rawLimit) => {
   socket.emit('admin:setCategoryLimit', { id: catId, teamAddLimit: limit });
 };
 
+window.saveCategoryPricing = (catId, rawBase, rawStep) => {
+  const base = Number(rawBase);
+  const inc = Number(rawStep);
+  const isBadminton = getCurrentSport() === 'badminton';
+  if (!Number.isFinite(base) || base < 0) return showToast('⚠️ Enter a valid non-negative Base Bid');
+  if (!Number.isFinite(inc) || inc < 0 || (!isBadminton && inc <= 0)) {
+    return showToast(isBadminton ? '⚠️ Enter a valid non-negative Bid Step' : '⚠️ Bid Step must be greater than 0');
+  }
+  socket.emit('admin:updateCategory', { id: catId, base, increment: inc });
+};
+
 window.downloadSampleExcelTemplate = () => {
   const cats = (STATE.categories && STATE.categories.length) ? STATE.categories : [{ id: 'PLATINUM' }, { id: 'GOLD' }];
   const posExample = getCurrentSport() === 'football' ? 'Forward,Midfield' : getCurrentSport() === 'badminton' ? 'Singles' : 'All-Rounder';
@@ -4437,14 +4608,32 @@ function renderDatabase() {
         <label class="ghost small cat-excel-upload-lbl" style="margin:0;padding:6px 11px;border-radius:8px;border:1px solid rgba(71,233,255,0.28);color:var(--cyan);cursor:pointer;display:inline-flex;align-items:center;gap:5px;font-size:11px;text-transform:none;letter-spacing:0">📊 Import Excel<input type="file" accept=".xlsx,.xls,.csv" class="hidden cat-excel-input"></label>
         <button onclick="clearCat('${escapeHTML(cat.id)}')" class="ghost small" style="color:var(--danger);border-color:rgba(239,68,68,0.2);font-size:11px">Wipe List</button>
       </div>
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-        <label style="margin:0;font-size:10px;color:var(--muted);white-space:nowrap">Max Team Adds:</label>
-        <input type="number" min="0" class="cat-limit-input" value="${teamLimit > 0 ? teamLimit : ''}" placeholder="No limit" style="width:92px;margin:0;padding:5px 8px;font-size:12px">
-        <button type="button" class="ghost small cat-limit-save" style="font-size:11px;padding:5px 10px;border-color:rgba(102,255,99,0.3);color:#66ff63">Save Limit</button>
+      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <label style="margin:0;font-size:10px;color:var(--muted);white-space:nowrap">Base ৳:</label>
+          <input type="number" min="0" class="cat-base-input" value="${Number(cat.base) || 0}" style="width:76px;margin:0;padding:5px 8px;font-size:12px">
+          <label style="margin:0;font-size:10px;color:var(--muted);white-space:nowrap">Step ৳:</label>
+          <input type="number" min="${getCurrentSport() === 'badminton' ? '0' : '1'}" class="cat-step-input" value="${Number(cat.increment) || 0}" style="width:72px;margin:0;padding:5px 8px;font-size:12px">
+          <button type="button" class="ghost small cat-pricing-save" style="font-size:11px;padding:5px 10px;border-color:rgba(71,233,255,0.35);color:var(--cyan)">Save Bid</button>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <label style="margin:0;font-size:10px;color:var(--muted);white-space:nowrap">Max Team Adds:</label>
+          <input type="number" min="0" class="cat-limit-input" value="${teamLimit > 0 ? teamLimit : ''}" placeholder="No limit" style="width:92px;margin:0;padding:5px 8px;font-size:12px">
+          <button type="button" class="ghost small cat-limit-save" style="font-size:11px;padding:5px 10px;border-color:rgba(102,255,99,0.3);color:#66ff63">Save Limit</button>
+        </div>
       </div>
     </div>` : ''}
     <div id="playersList-${escapeHTML(cat.id)}" class="player-grid-lg"></div>`;
     if (isAdmin) {
+      const baseInput = wrap.querySelector('.cat-base-input');
+      const stepInput = wrap.querySelector('.cat-step-input');
+      const pricingBtn = wrap.querySelector('.cat-pricing-save');
+      if (pricingBtn && baseInput && stepInput) {
+        const triggerPricingSave = () => saveCategoryPricing(cat.id, baseInput.value, stepInput.value);
+        pricingBtn.onclick = triggerPricingSave;
+        baseInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); triggerPricingSave(); } });
+        stepInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); triggerPricingSave(); } });
+      }
       const limInput = wrap.querySelector('.cat-limit-input');
       const limBtn = wrap.querySelector('.cat-limit-save');
       if (limBtn && limInput) {
@@ -4650,8 +4839,11 @@ function renderTeamConfigTable() {
       <div><label>Starting Purse (৳)</label><input class="t-purse" type="number" value="${escapeHTML(t.purse)}" placeholder="500" style="margin:0;padding:8px 11px;font-size:14px;font-weight:700;color:var(--emerald)"></div>
     </div>
     <div class="captain-box">
-      <label>Captain</label>
-      <div style="display:flex;align-items:center;gap:10px">
+      <div class="captain-box-head">
+        <label style="margin:0">Captain</label>
+        <button type="button" class="ghost small btn-remove-captain-photo ${safeCapPhoto ? '' : 'hidden'}" style="color:var(--danger);border-color:rgba(239,68,68,0.3);font-size:9px;padding:2px 7px">Remove Photo</button>
+      </div>
+      <div class="captain-input-row" style="display:flex;align-items:center;gap:10px">
         <div class="captain-photo-drop">${captainPhotoHtml}</div>
         <input class="t-captain-name" value="${escapeHTML(captain.name)}" placeholder="Captain name" style="margin:0;padding:8px 11px;font-size:13px">
       </div>
@@ -4669,8 +4861,25 @@ function renderTeamConfigTable() {
       showToast('Team logo uploaded');
     }));
     const captainDrop = tile.querySelector('.captain-photo-drop');
+    const removeCapBtn = tile.querySelector('.btn-remove-captain-photo');
+    if (removeCapBtn) {
+      removeCapBtn.onclick = () => {
+        captainDrop.innerHTML = `<span style="font-size:9px;color:var(--muted);text-align:center">Photo</span>`;
+        removeCapBtn.classList.add('hidden');
+        t.captainPhoto = null;
+        if (t.captain) t.captain.photo = null;
+        const collected = collectTeamsFromConfigDOM();
+        if (!collected.error && collected.teams.length) {
+          socket.emit('admin:updateConfig', { teams: collected.teams });
+          showToast('Captain photo removed & synced');
+        } else {
+          showToast('Captain photo removed. Sync Team DB to save.');
+        }
+      };
+    }
     setupFileUpload(captainDrop, (file) => uploadFile(file).then(url => {
       captainDrop.innerHTML = `<img src="${url}" style="width:100%;height:100%;object-fit:cover">`;
+      if (removeCapBtn) removeCapBtn.classList.remove('hidden');
       showToast('Captain photo uploaded. Sync Team DB to save.');
     }));
   });
@@ -5178,23 +5387,41 @@ window.openPlayerEdit = (catId, playerName = null) => {
   if (posInput) posInput.value = '';
   const img = document.getElementById('playerEditImg');
   const imgTxt = document.getElementById('playerEditImgText');
+  const removeBtn = document.getElementById('btnRemovePlayerPhoto');
   if (playerName) {
     const player = (STATE.playersSnapshot[catId] || []).find(p => p.name === playerName);
     nameInput.value = player ? player.name : '';
     if (jerseyInput) jerseyInput.value = sanitizeJerseyNumber(player?.jerseyNumber);
     const rawPos = player?.positions || player?.position || [];
     editingPlayerPositions = sport === 'football' ? normalizeFootballPositions(rawPos) : normalizePlayerPositions(rawPos);
-    if (player?.image) { img.src = player.image; img.classList.remove('hidden'); imgTxt.classList.add('hidden'); }
-    else { img.src = ''; img.classList.add('hidden'); imgTxt.classList.remove('hidden'); }
+    if (player?.image) {
+      img.src = player.image; img.classList.remove('hidden'); imgTxt.classList.add('hidden');
+      if (removeBtn) removeBtn.classList.remove('hidden');
+    } else {
+      img.src = ''; img.classList.add('hidden'); imgTxt.classList.remove('hidden');
+      if (removeBtn) removeBtn.classList.add('hidden');
+    }
   } else {
     nameInput.value = '';
     if (jerseyInput) jerseyInput.value = '';
     editingPlayerPositions = [];
     img.src = ''; img.classList.add('hidden'); imgTxt.classList.remove('hidden');
+    if (removeBtn) removeBtn.classList.add('hidden');
   }
   renderPlayerEditPositions();
   modal.classList.remove('hidden');
-  setupFileUpload(document.getElementById('playerEditImgDrop'), (file) => uploadFile(file).then(url => { img.src = url; img.classList.remove('hidden'); imgTxt.classList.add('hidden'); }));
+  setupFileUpload(document.getElementById('playerEditImgDrop'), (file) => uploadFile(file).then(url => {
+    img.src = url; img.classList.remove('hidden'); imgTxt.classList.add('hidden');
+    if (removeBtn) removeBtn.classList.remove('hidden');
+  }));
+};
+window.removePlayerEditPhoto = () => {
+  const img = document.getElementById('playerEditImg');
+  const imgTxt = document.getElementById('playerEditImgText');
+  const removeBtn = document.getElementById('btnRemovePlayerPhoto');
+  if (img) { img.src = ''; img.classList.add('hidden'); }
+  if (imgTxt) imgTxt.classList.remove('hidden');
+  if (removeBtn) removeBtn.classList.add('hidden');
 };
 window.closePlayerEdit = () => document.getElementById('playerEditOverlay').classList.add('hidden');
 window.savePlayerEdit = () => {
@@ -5216,8 +5443,7 @@ window.savePlayerEdit = () => {
       if (newName.toLowerCase() !== oldName.toLowerCase() && players.some((p, i) => i !== idx && p.name.toLowerCase() === newName.toLowerCase())) {
         return showToast('Player already exists');
       }
-      players[idx] = { ...players[idx], name: newName, jerseyNumber, positions };
-      if (imageUrl) players[idx].image = imageUrl;
+      players[idx] = { ...players[idx], name: newName, image: imageUrl, jerseyNumber, positions };
     }
   } else {
     if (players.find(p => p.name.toLowerCase() === newName.toLowerCase())) return showToast('Player already exists');
@@ -6040,7 +6266,7 @@ socket.on('player:sold', function(data) {
     setTimeout(() => {
       document.getElementById('soldAnimationOverlay').classList.add('hidden');
       renderAll();
-    }, 3500);
+    }, 1800);
   }
 
   const label = isRTM ? 'RTM' : (isDirect ? 'RETAINED' : 'SOLD');

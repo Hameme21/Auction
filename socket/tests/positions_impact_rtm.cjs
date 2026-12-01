@@ -906,8 +906,81 @@ async function stop() {
   assert.equal(await excelAdminPage.locator('#popupJerseyBadge').isVisible(), true);
   assert.equal(await excelAdminPage.locator('#popupJerseyBadge').textContent(), '#10');
 
+  // Case 11: Selling Captain Ten to T1 launches flying transfer card + SVG arc into Arena Standings [data-team-id="T1"] and lands cleanly
+  excelAdmin.emit('player:sold', { category: 'PLATINUM', name: 'Captain Ten', price: 50, teamId: 'T1' });
+  await excelAdminPage.waitForSelector('.flying-transfer-card[data-player-name="Captain Ten"][data-target-team-id="T1"]');
+  await excelAdminPage.waitForSelector('.flying-transfer-svg path');
+  assert.equal((await excelAdminPage.locator('.flying-transfer-card').textContent()).includes('Tigers'), true);
+  await excelAdminPage.waitForFunction(() => document.querySelector('#auctionScoreboard .score-tile[data-team-id="T1"]')?.classList.contains('transfer-landed'));
+  await excelAdminPage.waitForFunction(() => !document.querySelector('.flying-transfer-card'));
+  await excelAdminPage.waitForFunction(() => document.getElementById('soldAnimationOverlay')?.classList.contains('hidden'));
+
+  // Case 12: Edit particular category's Base Bid & Bid Step in Player DB and enforce admin auth
+  await excelAdminPage.evaluate(() => showSection('sectionPlayerDatabase'));
+  const platCard = excelAdminPage.locator('#playersList-PLATINUM').locator('..');
+  await platCard.locator('.cat-base-input').fill('120');
+  await platCard.locator('.cat-step-input').fill('25');
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => {
+      const c = STATE.categories.find(x => x.id === 'PLATINUM');
+      return c && c.base === 120 && c.increment === 25;
+    }),
+    platCard.locator('.cat-pricing-save').click()
+  ]);
+  const updatedPlatHeader = await platCard.textContent();
+  assert.equal(updatedPlatHeader.includes('Base ৳120 · Step ৳25'), true);
+
+  // Unsold Keeper Seven reflects new Base ৳120; sold Captain Ten remains at 50; live bid steps by 25
+  const keeperPriceText = await excelAdminPage.locator('#playersList-PLATINUM .player-tile[data-name="Keeper Seven"] .price').textContent();
+  assert.equal(keeperPriceText, '৳120');
+  p = event(exT1Sock, 'auth:team_error');
+  exT1Sock.emit('admin:updateCategory', { id: 'PLATINUM', base: 1, increment: 1 });
+  await p;
+
+  await excelAdminPage.evaluate(() => {
+    showSection('sectionLiveAuction');
+    const c = STATE.categories.find(x => x.id === 'PLATINUM');
+    startAuctionFromQueue('PLATINUM', 'Keeper Seven', c.base, null);
+  });
+  await excelAdminPage.waitForFunction(() => activePlayer && activePlayer.name === 'Keeper Seven' && !document.getElementById('livePlayerBody').classList.contains('is-preparing-player'));
+  assert.equal(await excelAdminPage.locator('#popupPrice').textContent(), '120');
+  await excelAdminPage.locator('#adminBidControls .bid-step-up').click();
+  await excelAdminPage.waitForFunction(() => document.getElementById('popupPrice').textContent === '145');
+
+  // Case 13: Remove profile picture for Captain AND for Player
+  await excelAdminPage.evaluate(() => {
+    const teams = STATE.teams.map(t => t.id === 'T1' ? { ...t, captainName: 'Rafi', captainPhoto: 'https://example.com/cap.png' } : t);
+    socket.emit('admin:updateConfig', { teams });
+  });
+  await excelAdminPage.evaluate(() => showSection('sectionTeamConfig'));
+  await excelAdminPage.waitForFunction(() => STATE.teams.find(t => t.id === 'T1')?.captainPhoto === 'https://example.com/cap.png');
+  const t1ConfigCard = excelAdminPage.locator('#teamsConfigContainer .team-config-card').first();
+  assert.equal(await t1ConfigCard.locator('.btn-remove-captain-photo').isVisible(), true);
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => !STATE.teams.find(t => t.id === 'T1')?.captainPhoto),
+    t1ConfigCard.locator('.btn-remove-captain-photo').click()
+  ]);
+
+  // Now test removing Player photo (including active player live update back to SVG figure)
+  await excelAdminPage.evaluate(() => {
+    const list = STATE.playersSnapshot.PLATINUM.map(pl => pl.name === 'Keeper Seven' ? { ...pl, image: 'https://example.com/keeper7.png' } : pl);
+    socket.emit('players:save', { category: 'PLATINUM', players: list });
+  });
+  await excelAdminPage.waitForFunction(() => STATE.playersSnapshot.PLATINUM.find(x => x.name === 'Keeper Seven')?.image === 'https://example.com/keeper7.png');
+  await excelAdminPage.evaluate(() => openPlayerEdit('PLATINUM', 'Keeper Seven'));
+  await excelAdminPage.waitForSelector('#btnRemovePlayerPhoto:not(.hidden)');
+  await excelAdminPage.locator('#btnRemovePlayerPhoto').click();
+  assert.equal(await excelAdminPage.locator('#btnRemovePlayerPhoto').isVisible(), false);
+  await Promise.all([
+    excelAdminPage.waitForFunction(() => STATE.playersSnapshot.PLATINUM.find(x => x.name === 'Keeper Seven')?.image === null),
+    excelAdminPage.locator('#playerEditOverlay button.green').click()
+  ]);
+  const livePopupImgAfterRemove = await excelAdminPage.locator('#popupImg').getAttribute('src');
+  assert.match(livePopupImgAfterRemove, /^data:image\/svg\+xml/);
+  assert.equal(decodeURIComponent(livePopupImgAfterRemove).includes('>07</text>'), true);
+
   assert.deepEqual(pageErrors, []);
-  console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Dual Live Bidding Lotteries (Whole DB + Category-Wise), Jersey Numbers in Player DB & Figure SVG, optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
+  console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Editable Category Base/Step, Remove Captain & Player Photos, Dual Live Bidding Lotteries (Whole DB + Category-Wise), Jersey Numbers in Player DB & Figure SVG, Flying Player-to-Team Transfer Animation, optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
 })().catch(e => {
   console.error(e);
   process.exitCode = 1;

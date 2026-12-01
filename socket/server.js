@@ -2738,7 +2738,7 @@ io.on('connection', (socket) => {
                 targetLeague.currentActivePlayer = {
                     ...targetLeague.currentActivePlayer,
                     ...updatedActive,
-                    image: updatedActive.image || targetLeague.currentActivePlayer.image,
+                    image: updatedActive.image,
                     jerseyNumber: updatedActive.jerseyNumber,
                     positions: updatedActive.positions
                 };
@@ -2771,6 +2771,72 @@ io.on('connection', (socket) => {
         }
 
         broadcastLeagueUpdate(hostId, targetLeague);
+        await immediateSaveToFirebase();
+    });
+
+    socket.on('admin:updateCategory', async ({ id, base, increment, teamAddLimit } = {}) => {
+        if (!id) return;
+        const hostId = socket.data.hostId || 'admin';
+        const targetLeague = getLeague(hostId);
+        const cat = (targetLeague.categories || []).find(c => c.id === id);
+        if (!cat) return;
+
+        const leagueSport = getLeagueSport(targetLeague);
+        const parsedBase = Number(base);
+        const parsedInc = Number(increment);
+        if (!Number.isFinite(parsedBase) || parsedBase < 0) {
+            return socket.emit('admin:toast', { msg: '⚠️ Enter a valid non-negative Base Bid' });
+        }
+        if (!Number.isFinite(parsedInc) || parsedInc < 0 || (leagueSport !== 'badminton' && parsedInc <= 0)) {
+            return socket.emit('admin:toast', { msg: '⚠️ Bid Step must be greater than 0' });
+        }
+
+        const oldBase = Number(cat.base) || 0;
+        cat.base = parsedBase;
+        cat.increment = parsedInc;
+        if (teamAddLimit !== undefined) {
+            cat.teamAddLimit = sanitizeCategoryTeamAddLimit(teamAddLimit);
+        }
+
+        const teams = targetLeague.teams || [];
+        const catPlayers = (targetLeague.playersSnapshot && targetLeague.playersSnapshot[id]) || [];
+        catPlayers.forEach(p => {
+            const isSold = teams.some(t => teamHasPurchasedPlayer(t, id, p.name));
+            if (!isSold && (p.price === undefined || p.price === null || Number(p.price) === oldBase)) {
+                p.price = parsedBase;
+            }
+        });
+
+        if (Array.isArray(targetLeague.lotteryQueue)) {
+            targetLeague.lotteryQueue.forEach(qp => {
+                if (qp.category === id) qp.base = parsedBase;
+            });
+        }
+
+        if (targetLeague.currentActivePlayer && targetLeague.currentActivePlayer.category === id) {
+            const activeKey = `${id}:${targetLeague.currentActivePlayer.name}`;
+            targetLeague.currentActivePlayer.base = parsedBase;
+            const highBidder = targetLeague.activeBidders && targetLeague.activeBidders[activeKey];
+            const curBid = targetLeague.activeBids && targetLeague.activeBids[activeKey];
+            if (!highBidder && (curBid === undefined || curBid === null || Number(curBid) === oldBase)) {
+                if (!targetLeague.activeBids) targetLeague.activeBids = {};
+                targetLeague.activeBids[activeKey] = parsedBase;
+                targetLeague.currentActivePlayer.currentPrice = parsedBase;
+            }
+        }
+
+        if (hostId.toLowerCase() === 'admin') {
+            STATE.categories = targetLeague.categories;
+            STATE.playersSnapshot = targetLeague.playersSnapshot;
+            STATE.lotteryQueue = targetLeague.lotteryQueue;
+            STATE.currentActivePlayer = targetLeague.currentActivePlayer;
+            STATE.activeBids = targetLeague.activeBids;
+        }
+
+        broadcastLeagueUpdate(hostId, targetLeague);
+        io.to(`host:${hostId.toLowerCase()}`).emit('admin:toast', {
+            msg: `✅ ${cat.id} updated: Base ৳${cat.base} · Step ৳${cat.increment}`
+        });
         await immediateSaveToFirebase();
     });
 

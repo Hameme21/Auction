@@ -1999,8 +1999,9 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
       </div>
       <label style="text-align:left">Transfer to Franchise</label>
       <select id="soldActionTeam" style="margin-bottom:18px"></select>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">
         <button id="btnCancelSold" class="ghost">Abort</button>
+        <button id="btnMarkUnsoldFromModal" class="hidden" style="background:rgba(239,68,68,0.14);border:1px solid rgba(239,68,68,0.45);color:#fca5a5">🚫 Mark Unsold</button>
         <button id="btnConfirmSold" class="green">Execute Gavel ›</button>
       </div>
     </div>
@@ -5836,11 +5837,7 @@ window.triggerSoldFromPopup = () => {
       showToast(`Sold to ${t ? t.name : sale.highBidderId}`);
       return;
     }
-    if (sale.currentPrice > sale.base) {
-      openSoldConfirmation(sale.category, sale.name, sale.currentPrice, false, false);
-      return;
-    }
-    markActivePlayerUnsold(sale);
+    openSoldConfirmation(sale.category, sale.name, sale.currentPrice, false, false);
 };
 
 function pauseTimerForModal() {
@@ -5858,19 +5855,34 @@ function openSoldConfirmation(cat, name, price, isDirect, isRTM = false, highBid
   const priceGroup = document.getElementById('directPriceGroup');
   priceGroup.classList.toggle('hidden', !isDirect);
   if (isDirect) document.getElementById('directSignPrice').value = pendingSold.price;
-  document.getElementById('soldActionDetails').innerHTML = `<span class="word-break" style="color:white;font-weight:700">${escapeHTML(name)}</span> (${escapeHTML(cat)})<br><span style="color:var(--emerald);margin-top:4px;display:block">${isDirect ? isRTM ? '[ RTM RETENTION ]' : '[ TEAM RETENTION ]' : '@ ৳' + pendingSold.price}</span>`;
+  const subLabel = isDirect
+    ? (isRTM ? '[ RTM RETENTION ]' : '[ TEAM RETENTION ]')
+    : (!highBidderId ? `@ ৳${pendingSold.price} (Select Team or Mark Unsold)` : `@ ৳${pendingSold.price}`);
+  document.getElementById('soldActionDetails').innerHTML = `<span class="word-break" style="color:white;font-weight:700">${escapeHTML(name)}</span> (${escapeHTML(cat)})<br><span style="color:var(--emerald);margin-top:4px;display:block">${escapeHTML(subLabel)}</span>`;
   
   const sel = document.getElementById('soldActionTeam');
   sel.innerHTML = '';
   
+  const unsoldBtn = document.getElementById('btnMarkUnsoldFromModal');
+  if (unsoldBtn) unsoldBtn.classList.toggle('hidden', !!highBidderId || !!isDirect);
+
+  const confirmBtn = document.getElementById('btnConfirmSold');
+  if (confirmBtn) confirmBtn.textContent = isDirect ? 'Execute Gavel ›' : `Sell @ ৳${pendingSold.price} ›`;
+
   // Directly bind and disable selection if we naturally have a high bidder
   if (highBidderId) {
       const t = STATE.teams.find(x => x.id === highBidderId);
       sel.innerHTML = `<option value="${escapeHTML(highBidderId)}">${escapeHTML(t ? t.name : highBidderId)} (High Bidder)</option>`;
       sel.disabled = true;
   } else {
-      sel.innerHTML = '<option value="">— Select Team —</option>';
-      STATE.teams.forEach(t => sel.innerHTML += `<option value="${escapeHTML(t.id)}">${escapeHTML(t.name)} (৳${t.purse})</option>`);
+      sel.innerHTML = '<option value="">— Select Team to Sell —</option>';
+      STATE.teams.forEach(t => {
+        const check = (!isDirect && activePlayer && activePlayer.name === name && activePlayer.category === cat)
+          ? canTeamBidActivePlayer(t, pendingSold.price)
+          : { ok: (Number(t.purse) || 0) >= pendingSold.price };
+        const hint = check.ok ? '' : (check.reason === 'position' ? ' · Position Full' : check.reason === 'category' ? ' · Category Locked' : ' · Reserve/Low Purse');
+        sel.innerHTML += `<option value="${escapeHTML(t.id)}">${escapeHTML(t.name)} (৳${t.purse}${escapeHTML(hint)})</option>`;
+      });
       sel.disabled = false;
   }
 
@@ -5878,11 +5890,24 @@ function openSoldConfirmation(cat, name, price, isDirect, isRTM = false, highBid
 }
 
 document.getElementById('btnCancelSold').onclick = () => { document.getElementById('soldActionOverlay').classList.add('hidden'); resumeTimerAfterModal(); };
+document.getElementById('btnMarkUnsoldFromModal').onclick = () => {
+  if (!pendingSold) return;
+  const sale = { category: pendingSold.category, name: pendingSold.name };
+  document.getElementById('soldActionOverlay').classList.add('hidden');
+  pendingSold = null;
+  markActivePlayerUnsold(sale);
+};
 document.getElementById('btnConfirmSold').onclick = (e) => {
   const teamId = document.getElementById('soldActionTeam').value;
+  if (!teamId) {
+    showToast('⚠️ Select a team to sell to, or click Mark Unsold');
+    return;
+  }
   let finalPrice = pendingSold.price;
   if (pendingSold.isDirect) finalPrice = Number(document.getElementById('directSignPrice').value) || 0;
-  if (teamId) { e.target.disabled = true; socket.emit('player:sold', { ...pendingSold, price: finalPrice, teamId }); setTimeout(() => { e.target.disabled = false; document.getElementById('soldActionOverlay').classList.add('hidden'); }, 500); }
+  e.target.disabled = true;
+  socket.emit('player:sold', { ...pendingSold, price: finalPrice, teamId });
+  setTimeout(() => { e.target.disabled = false; document.getElementById('soldActionOverlay').classList.add('hidden'); }, 500);
 };
 
 // ADMIN MANUAL RTM TRIGGER

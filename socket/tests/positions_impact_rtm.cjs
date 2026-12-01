@@ -1323,6 +1323,31 @@ async function stop() {
   assert.deepEqual(fbImportedState.playersSnapshot.FORWARD_WHITE.map(p => ({ n: p.name, j: p.jerseyNumber, pos: p.positions })), [{ n: 'Foysal FWD', j: '9', pos: ['Forward'] }]);
   assert.equal(fbImportedState.playersSnapshot.FORWARD_WHITE.length, 1);
 
+  // Case 19: Clicking GAVEL DROP with no online high bidder gives Unsold vs Sell to Team at Base Price choice
+  await capAdminPage.evaluate(() => {
+    showSection('sectionLiveAuction');
+    startAuctionFromQueue('GOALKEEPER_WHITE', 'Anjir GK', 50, null);
+  });
+  await capAdminPage.waitForFunction(() => activePlayer && activePlayer.name === 'Anjir GK' && !document.getElementById('livePlayerBody').classList.contains('is-preparing-player'));
+  await capAdminPage.locator('#adminActionButtons button.yellow').click();
+  await capAdminPage.waitForSelector('#soldActionOverlay:not(.hidden)');
+  assert.equal(await capAdminPage.locator('#btnMarkUnsoldFromModal').isVisible(), true);
+  assert.equal((await capAdminPage.locator('#btnConfirmSold').textContent()).includes('Sell @ ৳50'), true);
+  await Promise.all([
+    capAdminPage.waitForFunction(() => !!STATE.unsoldPlayers?.['GOALKEEPER_WHITE:Anjir GK'] && !activePlayer),
+    capAdminPage.locator('#btnMarkUnsoldFromModal').click()
+  ]);
+
+  await capAdminPage.evaluate(() => startAuctionFromQueue('DEFENDER_WHITE', 'Amir DEF', 50, null));
+  await capAdminPage.waitForFunction(() => activePlayer && activePlayer.name === 'Amir DEF' && !document.getElementById('livePlayerBody').classList.contains('is-preparing-player'));
+  await capAdminPage.locator('#adminActionButtons button.yellow').click();
+  await capAdminPage.waitForSelector('#soldActionOverlay:not(.hidden)');
+  await capAdminPage.locator('#soldActionTeam').selectOption('GRC');
+  await Promise.all([
+    capAdminPage.waitForFunction(() => STATE.soldPrices?.['DEFENDER_WHITE:Amir DEF'] === 50 && (STATE.teams.find(t => t.id === 'GRC')?.purchases?.DEFENDER_WHITE || []).includes('Amir DEF')),
+    capAdminPage.locator('#btnConfirmSold').click()
+  ]);
+
   assert.deepEqual(pageErrors, []);
   console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Editable Category Base/Step, Remove Captain & Player Photos, Dual Live Bidding Lotteries (Whole DB + Category-Wise), Jersey Numbers in Player DB & Figure SVG, Flying Player-to-Team Transfer Animation, optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
 })().catch(e => {

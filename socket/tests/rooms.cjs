@@ -39,6 +39,7 @@ async function stop(){if(server){const done=once(server,'exit');server.kill();aw
  pending=event(team,'auction:enter');team.emit('team:login',{hostId:id,role:'team',teamId:'TIGERS',password:'team-test-2026'});await pending;
  pending=event(viewer,'popup:open');admin.emit('admin:select_player',{category:'CAT_BAT',name:'Player One',base:50,currentPrice:50});assert.equal((await pending).name,'Player One');
  pending=event(team,'bidding:started');admin.emit('admin:start_bidding');await pending;
+ await page.waitForFunction(()=>!!activePlayer);
  pending=event(viewer,'player:bid');await page.evaluate(()=>adjustBid('inc'));let adjustment=await pending;assert.equal(adjustment.actor,'admin');assert.equal(adjustment.action,'increased');assert.equal(adjustment.price,60);
  await page.waitForFunction(()=>document.getElementById('bidAnnouncement').textContent.includes('Admin increased'));
  await teamPage.waitForFunction(()=>document.getElementById('bidAnnouncement').textContent.includes('Admin increased'));

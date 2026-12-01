@@ -500,8 +500,16 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .football-quota-grid label { font-size: 9px; margin-bottom: 3px; color: var(--muted); }
 .football-quota-grid input { margin: 0; padding: 6px 8px; font-size: 12px; }
 .football-quota-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.football-quota-pill { font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: rgba(71,233,255,0.09); border: 1px solid rgba(71,233,255,0.2); color: var(--cyan); }
+.football-quota-pill { font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: rgba(71,233,255,0.09); border: 1px solid rgba(71,233,255,0.2); color: var(--cyan); white-space: nowrap; }
 .football-quota-pill.is-full { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.35); color: #fca5a5; }
+.score-tile { flex-shrink: 0; }
+.score-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; width: 100%; }
+.score-tile-team { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+.score-tile-meta { min-width: 0; flex: 1; }
+.score-tile-purse { font-size: 13px; font-weight: 700; color: var(--cyan); background: rgba(34,211,238,0.08); border: 1px solid rgba(34,211,238,0.2); border-radius: 6px; padding: 4px 9px; flex-shrink: 0; }
+.score-tile .captain-pill.compact { max-width: 100%; width: 100%; box-sizing: border-box; }
+.score-tile .football-quota-pills { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: 100%; margin-top: 0; }
+.score-tile .football-quota-pill { text-align: center; padding: 3px 2px; font-size: 9px; overflow: hidden; text-overflow: ellipsis; }
 .draft-order-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .draft-order-card { padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.09); background: rgba(8,20,38,0.8); display: flex; flex-direction: column; gap: 8px; transition: all 0.2s; }
 .draft-order-card.is-active-turn { border-color: rgba(102,255,99,0.65); background: linear-gradient(160deg, rgba(16,45,35,0.92), rgba(8,24,42,0.94)); box-shadow: 0 0 24px rgba(102,255,99,0.18); }
@@ -4079,15 +4087,22 @@ function renderScoreboards() {
     const isBadminton = getCurrentSport() === 'badminton';
     STATE.teams.forEach(t => {
       const count = getAllTeamPurchases(t).length;
-      c.innerHTML += `<div data-team-id="${escapeHTML(t.id)}" class="score-tile" style="display:flex;align-items:center;text-align:left;gap:12px;padding:10px 12px;">
-        ${teamAvatarHTML(t, 34)}
-        ${captainPillHTML(t, 'compact')}
-        <div style="flex:1;min-width:0;">
-          <div style="font-family:var(--font-display);font-weight:700;font-size:12px;color:white;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(t.name)}</div>
-          <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">${count} player${count === 1 ? '' : 's'}</div>
-          ${footballQuotaBadgesHTML(t)}
+      const captain = getTeamCaptain(t);
+      const captainRow = captain.name || captain.photo ? captainPillHTML(t, 'compact') : '';
+      const quotasHtml = footballQuotaBadgesHTML(t);
+      c.innerHTML += `<div data-team-id="${escapeHTML(t.id)}" class="score-tile" style="display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:8px;padding:11px 12px;">
+        <div class="score-tile-top">
+          <div class="score-tile-team">
+            ${teamAvatarHTML(t, 34)}
+            <div class="score-tile-meta">
+              <div style="font-family:var(--font-display);font-weight:700;font-size:13px;color:white;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHTML(t.name)}</div>
+              <div style="font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;">${count} player${count === 1 ? '' : 's'}</div>
+            </div>
+          </div>
+          ${isBadminton ? '' : `<div class="mono score-tile-purse">৳${t.purse}</div>`}
         </div>
-        ${isBadminton ? '' : `<div class="mono" style="font-size:13px;font-weight:700;color:var(--cyan);background:rgba(34,211,238,0.06);border:1px solid rgba(34,211,238,0.12);border-radius:6px;padding:4px 8px;flex-shrink:0;">৳${t.purse}</div>`}
+        ${captainRow}
+        ${quotasHtml}
       </div>`;
     });
   });

@@ -1858,9 +1858,19 @@ input:focus, textarea:focus, select:focus { border-color: rgba(102,255,99,0.72);
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
             <div>
               <div style="font-size:10px;color:var(--cyan);font-weight:800;text-transform:uppercase;letter-spacing:0.15em">📊 Import Players from Excel (.xlsx / .xls / .csv)</div>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px">Upload an Excel sheet with columns (<code>Category</code>, <code>Name</code>, optional <code>Positions</code>), separate tabs per category, or category columns.</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px">Upload an Excel sheet with columns (<code>Category</code>, <code>Player Name</code>, <code>Jersey</code> / <code>No.</code>, <code>Position</code>), separate tabs per category, or category columns.</div>
             </div>
-            <button type="button" class="ghost small" onclick="downloadSampleExcelTemplate()">📄 Sample Template</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" id="btnAgentFormatGuide" class="ghost small" onclick="toggleExcelFormatGuide()">🤖 Agent Format Guide</button>
+              <button type="button" class="ghost small" onclick="downloadSampleExcelTemplate()">📄 Sample Template</button>
+            </div>
+          </div>
+          <div id="excelFormatGuide" class="hidden" style="margin-bottom:12px;padding:12px 14px;border-radius:10px;background:rgba(4,16,32,0.85);border:1px solid rgba(71,233,255,0.24)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+              <strong style="font-family:var(--font-display);font-size:12px;color:var(--cyan)">Agent / Spreadsheet Format Spec</strong>
+              <button type="button" id="btnCopyAgentGuide" class="ghost small" style="font-size:10px;padding:4px 9px" onclick="copyAgentExcelGuide()">📋 Copy Format & Sample</button>
+            </div>
+            <pre id="excelFormatGuideCode" class="mono" style="margin:0;white-space:pre-wrap;word-break:break-word;font-size:11px;line-height:1.5;color:#cbd5e1;max-height:210px;overflow-y:auto"></pre>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
             <div style="flex:1;min-width:210px"><label for="excelPlayersFileInput">Excel / CSV File</label><input id="excelPlayersFileInput" type="file" accept=".xlsx,.xls,.csv" style="margin-bottom:0;padding:8px 10px;font-size:12px"></div>
@@ -2388,12 +2398,20 @@ function getSportLabel(sport = getCurrentSport()) {
   return SPORT_LABELS[normalizeSport(sport)] || SPORT_LABELS.cricket;
 }
 
+const FOOTBALL_POSITION_ALIASES = {
+  forward: 'Forward', fwd: 'Forward', fw: 'Forward', striker: 'Forward', st: 'Forward', cf: 'Forward', lw: 'Forward', rw: 'Forward', attacker: 'Forward',
+  midfield: 'Midfield', midfielder: 'Midfield', mid: 'Midfield', mf: 'Midfield', cm: 'Midfield', cam: 'Midfield', cdm: 'Midfield', lm: 'Midfield', rm: 'Midfield',
+  defense: 'Defense', defender: 'Defense', defence: 'Defense', def: 'Defense', df: 'Defense', cb: 'Defense', lb: 'Defense', rb: 'Defense', wingback: 'Defense',
+  goalkeeper: 'Goal Keeper', gk: 'Goal Keeper', keeper: 'Goal Keeper', goalie: 'Goal Keeper'
+};
+
 function normalizeFootballPositions(raw) {
   const input = normalizePlayerPositions(raw);
   const matched = [];
   for (const item of input) {
-    const lower = item.toLowerCase().replace(/\s+/g, '');
-    const found = FOOTBALL_POSITIONS.find(fp => fp.toLowerCase().replace(/\s+/g, '') === lower);
+    const lower = item.toLowerCase().replace(/[^a-z]/g, '');
+    const found = FOOTBALL_POSITION_ALIASES[lower]
+      || FOOTBALL_POSITIONS.find(fp => fp.toLowerCase().replace(/\s+/g, '') === lower);
     if (found && !matched.includes(found)) matched.push(found);
   }
   return matched;
@@ -4682,10 +4700,87 @@ window.saveCategoryPricing = (catId, rawBase, rawStep) => {
   socket.emit('admin:updateCategory', { id: catId, base, increment: inc });
 };
 
+function getAgentExcelFormatText() {
+  const sport = getCurrentSport();
+  const isFootball = sport === 'football';
+  const sampleCsv = isFootball
+    ? [
+        'Category,Player Name,Jersey,Position',
+        'Goalkeeper_White,Md Anjir Hossen,1,Goal Keeper',
+        'Defender_White,Amir Hamza,4,Defense',
+        'Midfielder_White,Sajjad Hossain,8,Midfield',
+        'Forward_White,Foysal Hossain,9,Forward'
+      ].join('\n')
+    : sport === 'badminton'
+      ? [
+          'Category,Player Name,Jersey,Position',
+          'POOL,Player One,1,Singles',
+          'POOL,Player Two,2,Doubles'
+        ].join('\n')
+      : [
+          'Category,Player Name,Jersey,Position',
+          'PLATINUM,Virat Kohli,18,Batsman',
+          'GOLD,Hardik Pandya,33,"All-Rounder,Bowler"'
+        ].join('\n');
+
+  return [
+    '# AUCTION PLAYER SHEET FORMAT (for AI Agents & Excel/CSV)',
+    'Accepted files: .xlsx, .csv (recommended header row: Category,Player Name,Jersey,Position[,Price])',
+    'Supported column aliases:',
+    '  - Category: Category, Cat, Tier, Set, Group, Pool, Division',
+    '  - Name: Player Name, Name, Player, Full Name',
+    '  - Jersey (optional, digits/short label): Jersey, No., No, Number, Kit, Shirt',
+    '  - Position (optional, comma-separated): Position, Positions, Role',
+    '  - Football canonical positions (aliases auto-normalized):',
+    '      Goal Keeper (GK, Goalkeeper) | Defense (DEF, Defender) | Midfield (MID, Midfielder) | Forward (FWD, Striker)',
+    'Rules:',
+    '  1) Put ONLY player rows in the player sheet/columns (summary footers like "AUCTION SUMMARY" stop import automatically).',
+    '  2) Multiple sheets (.xlsx) work either with a Category column OR one tab per category.',
+    '',
+    'Example CSV:',
+    sampleCsv
+  ].join('\n');
+}
+
+window.toggleExcelFormatGuide = () => {
+  const box = document.getElementById('excelFormatGuide');
+  const code = document.getElementById('excelFormatGuideCode');
+  if (!box) return;
+  if (code) code.textContent = getAgentExcelFormatText();
+  box.classList.toggle('hidden');
+};
+
+window.copyAgentExcelGuide = async () => {
+  const txt = getAgentExcelFormatText();
+  const code = document.getElementById('excelFormatGuideCode');
+  if (code) code.textContent = txt;
+  try {
+    await navigator.clipboard.writeText(txt);
+    showToast('✅ Agent format & sample copied to clipboard');
+  } catch {
+    showToast('Select and copy the format box text');
+  }
+};
+
 window.downloadSampleExcelTemplate = () => {
+  const sport = getCurrentSport();
+  if (sport === 'football' && (!STATE.categories || STATE.categories.every(c => ['PLATINUM', 'GOLD', 'SILVER'].includes(c.id)))) {
+    const rows = [
+      ['Category', 'Player Name', 'Jersey', 'Position'],
+      ['Goalkeeper_White', 'Player GK 1', '1', 'Goal Keeper'],
+      ['Defender_White', 'Player DEF 1', '4', 'Defense'],
+      ['Midfielder_White', 'Player MID 1', '8', 'Midfield'],
+      ['Forward_White', 'Player FWD 1', '9', 'Forward']
+    ];
+    const a = document.createElement('a');
+    a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(rows.map(r => r.map(csvEscape).join(',')).join('\n'));
+    a.download = 'football_players_template.csv';
+    a.click();
+    return;
+  }
   const cats = (STATE.categories && STATE.categories.length) ? STATE.categories : [{ id: 'PLATINUM' }, { id: 'GOLD' }];
-  const posExample = getCurrentSport() === 'football' ? 'Forward,Midfield' : getCurrentSport() === 'badminton' ? 'Singles' : 'All-Rounder';
-  const rows = [['Category', 'Name', 'Jersey', 'Positions']];
+  const posExample = sport === 'football' ? 'Forward,Midfield' : sport === 'badminton' ? 'Singles' : 'All-Rounder';
+  const rows = [['Category', 'Player Name', 'Jersey', 'Position']];
   cats.slice(0, 3).forEach((c, idx) => {
     rows.push([c.id, `Sample Player ${idx * 2 + 1}`, String(10 + idx * 2), posExample]);
     rows.push([c.id, `Sample Player ${idx * 2 + 2}`, String(11 + idx * 2), '']);

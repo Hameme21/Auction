@@ -1289,6 +1289,40 @@ async function stop() {
   const redQuotaAfterReset = await redPage.locator('#auctionScoreboard .score-tile[data-team-id="RED"] .football-quota-pills').textContent();
   assert.equal(redQuotaAfterReset.includes('MID 0/4'), true);
 
+  // Case 18: Agent Format Guide toggle + Football CSV alias import (Goalkeeper/Defender/Midfielder/Forward + AUCTION SUMMARY footer stop)
+  await capAdminPage.locator('#btnAgentFormatGuide').click();
+  await capAdminPage.waitForSelector('#excelFormatGuide:not(.hidden)');
+  const guideText = await capAdminPage.locator('#excelFormatGuideCode').textContent();
+  assert.equal(guideText.includes('AUCTION PLAYER SHEET FORMAT') && guideText.includes('Goal Keeper') && guideText.includes('Midfield'), true);
+
+  const fbCsvPath = path.join(os.tmpdir(), `football-agent-test-${process.pid}.csv`);
+  fs.writeFileSync(fbCsvPath, [
+    'Category,Player Name,No.,Position',
+    'GOALKEEPER_WHITE,Anjir GK,1,Goalkeeper',
+    'DEFENDER_WHITE,Amir DEF,4,Defender',
+    'MIDFIELDER_WHITE,Sajjad MID,8,Midfielder',
+    'FORWARD_WHITE,Foysal FWD,9,Forward',
+    'AUCTION SUMMARY,,,',
+    'Position,Players,,',
+    'Goalkeeper,4,,',
+    'No.,Team Manager,Team,',
+    '1,Nayeem,Red,'
+  ].join('\n'));
+  await capAdminPage.locator('#excelPlayersFileInput').setInputFiles(fbCsvPath);
+  await Promise.all([
+    capAdminPage.waitForFunction(() => (STATE.playersSnapshot?.FORWARD_WHITE || []).some(p => p.name === 'Foysal FWD')),
+    capAdminPage.locator('#btnImportExcel').click()
+  ]);
+  fs.unlinkSync(fbCsvPath);
+
+  const fbImportedState = await capAdminPage.evaluate(() => STATE);
+  assert.deepEqual(fbImportedState.playersSnapshot.GOALKEEPER_WHITE.map(p => ({ n: p.name, j: p.jerseyNumber, pos: p.positions })), [{ n: 'Anjir GK', j: '1', pos: ['Goal Keeper'] }]);
+  assert.deepEqual(fbImportedState.playersSnapshot.DEFENDER_WHITE.map(p => ({ n: p.name, j: p.jerseyNumber, pos: p.positions })), [{ n: 'Amir DEF', j: '4', pos: ['Defense'] }]);
+  const sajjad = fbImportedState.playersSnapshot.MID_4.find(p => p.name === 'Sajjad MID');
+  assert.deepEqual({ n: sajjad.name, j: sajjad.jerseyNumber, pos: sajjad.positions }, { n: 'Sajjad MID', j: '8', pos: ['Midfield'] });
+  assert.deepEqual(fbImportedState.playersSnapshot.FORWARD_WHITE.map(p => ({ n: p.name, j: p.jerseyNumber, pos: p.positions })), [{ n: 'Foysal FWD', j: '9', pos: ['Forward'] }]);
+  assert.equal(fbImportedState.playersSnapshot.FORWARD_WHITE.length, 1);
+
   assert.deepEqual(pageErrors, []);
   console.log('PASS: Cricket, Football (4 fixed positions + team quotas), Badminton (lottery + 1st-to-last captain picks), Excel (.xlsx/.csv) import & per-category team add limits, Editable Category Base/Step, Remove Captain & Player Photos, Dual Live Bidding Lotteries (Whole DB + Category-Wise), Jersey Numbers in Player DB & Figure SVG, Flying Player-to-Team Transfer Animation, optional impact/RTM buttons, admin bid +/- (>=1000 & active timer), restart persistence, security headers, XSS escaping, and authorization.');
 })().catch(e => {

@@ -41,12 +41,20 @@ function normalizePlayerPositions(raw) {
     return result;
 }
 
+const FOOTBALL_POSITION_ALIASES = {
+    forward: 'Forward', fwd: 'Forward', fw: 'Forward', striker: 'Forward', st: 'Forward', cf: 'Forward', lw: 'Forward', rw: 'Forward', attacker: 'Forward',
+    midfield: 'Midfield', midfielder: 'Midfield', mid: 'Midfield', mf: 'Midfield', cm: 'Midfield', cam: 'Midfield', cdm: 'Midfield', lm: 'Midfield', rm: 'Midfield',
+    defense: 'Defense', defender: 'Defense', defence: 'Defense', def: 'Defense', df: 'Defense', cb: 'Defense', lb: 'Defense', rb: 'Defense', wingback: 'Defense',
+    goalkeeper: 'Goal Keeper', gk: 'Goal Keeper', keeper: 'Goal Keeper', goalie: 'Goal Keeper'
+};
+
 function normalizeFootballPositions(raw) {
     const input = normalizePlayerPositions(raw);
     const matched = [];
     for (const item of input) {
-        const lower = item.toLowerCase().replace(/\s+/g, '');
-        const found = FOOTBALL_POSITIONS.find(fp => fp.toLowerCase().replace(/\s+/g, '') === lower);
+        const lower = item.toLowerCase().replace(/[^a-z]/g, '');
+        const found = FOOTBALL_POSITION_ALIASES[lower]
+            || FOOTBALL_POSITIONS.find(fp => fp.toLowerCase().replace(/\s+/g, '') === lower);
         if (found && !matched.includes(found)) matched.push(found);
     }
     return matched;
@@ -414,6 +422,14 @@ function interpretImportedSheets({ sheets, league, targetCategory = '', allowCre
     const headerIsPos = (h) => ['position', 'positions', 'role', 'roles', 'playstyle'].includes(h);
     const headerIsPrice = (h) => ['price', 'base', 'baseprice', 'cost', 'amount'].includes(h);
     const headerIsJersey = (h) => ['jersey', 'jerseyno', 'jerseynumber', 'number', 'no', 'kit', 'kitnumber', 'shirt', 'shirtno'].includes(h);
+    const isFooterMarkerRow = (row) => {
+        const firstToken = normalizeHeaderToken(row[0]);
+        const tokens = row.map(c => normalizeHeaderToken(c)).filter(Boolean);
+        if (!tokens.length) return false;
+        if (/^(auctionsummary|summary|totals|grandtotal)$/.test(firstToken)) return true;
+        if (tokens.includes('teammanager') || (firstToken === 'position' && tokens.includes('players'))) return true;
+        return false;
+    };
 
     for (const sheet of (sheets || [])) {
         const rows = (sheet.rows || []).filter(r => Array.isArray(r) && r.some(c => String(c || '').trim() !== ''));
@@ -432,6 +448,7 @@ function interpretImportedSheets({ sheets, league, targetCategory = '', allowCre
             const effectiveNameIdx = nameIdx !== -1 ? nameIdx : 0;
             for (let r = startIdx; r < rows.length; r++) {
                 const row = rows[r];
+                if (isFooterMarkerRow(row)) break;
                 const rawName = (row[effectiveNameIdx] || row.find(c => c && c.trim()) || '').trim().slice(0, 100);
                 if (!rawName) continue;
                 const rawPos = posIdx !== -1 ? row[posIdx] : '';
@@ -446,6 +463,7 @@ function interpretImportedSheets({ sheets, league, targetCategory = '', allowCre
             let carryCategory = '';
             for (let r = 1; r < rows.length; r++) {
                 const row = rows[r];
+                if (isFooterMarkerRow(row)) break;
                 const rawName = String(row[nameIdx] || '').trim().slice(0, 100);
                 if (!rawName) continue;
                 const rawCatCell = String(row[catIdx] || '').trim();
